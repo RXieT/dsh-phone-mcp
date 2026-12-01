@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="phone_system_start_attempted">已嘗試%1$s。請核對實際界面；系統調用返回不表示操作完成。</string>
+    <string name="phone_system_start_rejected">已嘗試%1$s，但系統調用失敗。再次嘗試前請核對實際狀態。</string>
+    <string name="phone_system_review_notice">請先核對原操作是否已完成；如未完成，請自行完成後點「繼續」。DSH 不會再次傳送原請求。</string>
+    <string name="phone_system_review_unavailable">無法提供人工核對入口。原請求已嘗試，不會重複派發；請直接檢視目標界面。</string>
+    <string name="phone_system_review_timeout">等待核對逾時，原操作的實際結果仍未知；請先人工核對，不要重複派發。</string>
+    <string name="phone_system_review_continued">用戶已點「繼續」；後續以當前讀屏為準，未重複派發原請求。</string>
+    <string name="phone_system_handler_unconfirmed">後續讀屏未確認原處理應用位於前台；不會重複啟動。</string>
+    <string name="phone_system_attempt_stopped">%1$s（已嘗試；後續停止）</string>
+    <string name="phone_system_choose_handler">選擇處理應用</string>
+    <string name="phone_system_unknown_app">未知應用</string>
+    <string name="phone_system_confirm_unknown">處理應用未知，允許這次操作（%1$s）嗎？</string>
+    <string name="phone_system_intent_unavailable">無法準備這次系統操作，未傳送請求。</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="phone_selfcheck_target_title">本機手機操控自檢</string>
+    <string name="phone_selfcheck_target_tap">增加測試計數</string>
+    <string name="phone_selfcheck_target_input">固定文字替換測試</string>
+    <string name="phone_selfcheck_target_pattern">本機測試像素圖樣</string>
+</resources>

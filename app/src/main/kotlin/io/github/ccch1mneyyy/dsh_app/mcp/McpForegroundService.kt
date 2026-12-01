@@ -48,10 +48,11 @@ class McpForegroundService : Service() {
     private fun startOrRestartServer() {
         val control = PhoneControl.get(this)
         val cfg = McpConfig.load(this)
+        val oauth = McpOAuthStore.get(this)
         server?.stop()
         server = null
         try {
-            val s = McpHttpServer(control, cfg) { notifyStateListeners() }
+            val s = McpHttpServer(control, cfg, oauth) { notifyStateListeners() }
             s.start()
             server = s
             control.setServerRunning(true)

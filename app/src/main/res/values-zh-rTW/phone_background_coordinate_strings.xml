@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="phone_confirm_background_coordinate">。這是最近背景截圖的位置，請核對目標。此確認卡不含原截圖。</string>
+</resources>

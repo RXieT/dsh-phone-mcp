@@ -6,4 +6,116 @@
     <string name="mcp_notif_title">Phone MCP 服务运行中</string>
     <string name="mcp_notif_stop_task">停止任务</string>
     <string name="mcp_notif_stop_server">停止服务</string>
+
+    <string name="ui_title">Phone MCP 服务端</string>
+    <string name="ui_subtitle">Streamable HTTP + OAuth 2.1 · 无障碍操控 · 后台屏 (Root/Shizuku/Sui/ADB) · AGPL-3.0</string>
+    <string name="ui_language_label">界面语言 / Language</string>
+    <string name="ui_lang_system">跟随系统</string>
+    <string name="ui_lang_zh_cn">简体中文</string>
+    <string name="ui_lang_zh_tw">繁體中文</string>
+    <string name="ui_lang_en">English</string>
+
+    <string name="card_mcp_title">1. MCP Streamable HTTP 与 OAuth 2.1</string>
+    <string name="mcp_status_running">状态：运行中</string>
+    <string name="mcp_status_error">状态：出错 (%1$s)</string>
+    <string name="mcp_status_stopped">状态：已停止</string>
+    <string name="mcp_endpoint_fmt">接入地址：%1$s (监听=%2$s:%3$d)</string>
+    <string name="mcp_oauth_status_fmt">OAuth 2.1：已注册客户端=%1$d · 有效令牌=%2$d</string>
+    <string name="btn_start_server">启动 MCP 服务</string>
+    <string name="btn_stop_server">停止 MCP 服务</string>
+    <string name="label_bind_addr">监听地址</string>
+    <string name="bind_local">127.0.0.1（本机 / ADB）</string>
+    <string name="bind_all">0.0.0.0（局域网 / 穿透）</string>
+    <string name="label_port">端口 (1024-65535)</string>
+    <string name="label_public_url">公网 HTTPS 基础地址（可选，用于 Gemini OAuth 发现）</string>
+    <string name="hint_public_url">例如 https://mcp.example.com:34417</string>
+    <string name="switch_auth">启用 Bearer / OAuth 2.1 鉴权</string>
+    <string name="switch_auto_start">开机自启动服务</string>
+    <string name="token_fmt">Bearer Token（也是 OAuth 授权密码）：%1$s</string>
+    <string name="btn_save_apply">保存并应用</string>
+    <string name="btn_copy_token">复制 Token</string>
+    <string name="btn_regen_token">重新生成</string>
+    <string name="btn_copy_url">复制 MCP 地址</string>
+    <string name="btn_copy_json">复制 JSON 配置</string>
+    <string name="btn_revoke_oauth">注销 OAuth</string>
+    <string name="toast_mcp_saved">MCP 配置已保存</string>
+    <string name="toast_token_regen">Token 已重新生成</string>
+    <string name="toast_oauth_revoked">已注销所有 OAuth 客户端与令牌</string>
+    <string name="toast_copied_fmt">已复制 %1$s</string>
+
+    <string name="card_ctrl_title">2. 手机操控与权限</string>
+    <string name="switch_master">开启手机操控（总开关）</string>
+    <string name="a11y_status_fmt">无障碍服务：已开启=%1$s · 已连接=%2$s</string>
+    <string name="keeper_status_fmt">自动恢复无障碍 (WRITE_SECURE_SETTINGS)：已授权=%1$s · 路径=%2$s</string>
+    <string name="perm_status_fmt">权限：通知=%1$s · 日历=%2$s · 电池白名单=%3$s</string>
+    <string name="btn_a11y_settings">无障碍设置</string>
+    <string name="btn_app_info">应用信息（解除受限）</string>
+    <string name="btn_grant_a11y">一键授权恢复</string>
+    <string name="btn_test_screen">读一下当前屏幕</string>
+    <string name="btn_perm_notify">通知权限</string>
+    <string name="btn_perm_calendar">日历权限</string>
+    <string name="btn_perm_battery">忽略电池优化</string>
+    <string name="toast_granting_a11y">正在授予 WRITE_SECURE_SETTINGS…</string>
+    <string name="toast_granted">授权成功！</string>
+    <string name="toast_grant_failed">授权失败（请先连接 Shizuku/ADB/Root 或用电脑 adb 授权）</string>
+    <string name="dialog_screen_ok">读屏成功</string>
+    <string name="dialog_screen_fail">读屏失败</string>
+    <string name="dialog_ok">确定</string>
+
+    <string name="card_overlay_title">3. 悬浮条与悬浮球（任务态）</string>
+    <string name="switch_overlay_autofold">闲置时自动收成悬浮球</string>
+    <string name="switch_overlay_glow">操作时显示屏幕边缘光效</string>
+    <string name="label_overlay_opacity">悬浮球闲置不透明度</string>
+
+    <string name="card_bg_title">4. 不打扰模式（后台虚拟屏，Android 14+）</string>
+    <string name="bg_status_fmt">模式：%1$s · 就绪=%2$s</string>
+    <string name="bg_reason_fmt">\n原因：%1$s</string>
+    <string name="mode_off">关闭</string>
+    <string name="mode_shizuku">Shizuku</string>
+    <string name="mode_sui">Sui</string>
+    <string name="mode_adb">自连 ADB（无线调试）</string>
+    <string name="mode_root">Root (su)</string>
+    <string name="btn_req_shizuku">请求 Shizuku 权限</string>
+    <string name="btn_reconnect_mode">重连当前通道</string>
+    <string name="label_self_adb">自连 ADB 无线配对与连接</string>
+    <string name="hint_adb_code">6 位无线调试配对码</string>
+    <string name="hint_adb_pair_port">配对端口（可选）</string>
+    <string name="hint_adb_conn_port">连接端口（可选）</string>
+    <string name="btn_notif_pair">通知栏配对助手</string>
+    <string name="btn_pair_adb">配对 ADB</string>
+    <string name="btn_connect_adb">连接自连 ADB</string>
+    <string name="switch_bg_keep">保持后台通道（断线自动恢复）</string>
+    <string name="switch_bg_preview">显示后台屏实时预览小窗</string>
+    <string name="label_bg_parallel">后台并发任务上限</string>
+    <string name="toast_shizuku_ok">已请求/已获取 Shizuku 权限</string>
+    <string name="toast_shizuku_fail">Shizuku 不可用</string>
+    <string name="toast_connected">已连接</string>
+    <string name="toast_failed">操作失败</string>
+    <string name="toast_check_notif">请在通知栏输入配对码</string>
+    <string name="toast_paired">配对成功！</string>
+    <string name="toast_adb_connected">ADB 已连接</string>
+
+    <string name="card_shell_title">5. Android Shell（android_shell 工具）</string>
+    <string name="shell_status_fmt">Shell：启用=%1$s · 后端=%2$s · 就绪=%3$s · uid=%4$s</string>
+    <string name="shell_reason_fmt"> · 原因=%1$s</string>
+    <string name="switch_shell_enable">启用 Android Shell 工具</string>
+    <string name="shell_shizuku">Shizuku / Sui</string>
+    <string name="shell_adb">自连 ADB</string>
+    <string name="btn_connect_shell">连接 Shell</string>
+    <string name="toast_shell_connected">Shell 已连接</string>
+
+    <string name="card_safety_title">6. 安全与确认策略</string>
+    <string name="label_confirm_mode">确认方式</string>
+    <string name="confirm_ask">每次询问</string>
+    <string name="confirm_task">本轮免确认</string>
+    <string name="confirm_always">始终允许</string>
+    <string name="switch_unlock_system">解除限制：系统设置 / 安装器</string>
+    <string name="switch_unlock_secret">解除限制：密码 / 验证码输入框</string>
+    <string name="switch_unlock_own">解除限制：允许操作本 App 自身</string>
+    <string name="switch_ocr">本机中文文字识别（ML Kit OCR）</string>
+    <string name="btn_stop_all">急停全部任务</string>
+    <string name="btn_action_log">查看操作记录</string>
+    <string name="toast_all_stopped">已停止全部任务</string>
+    <string name="dialog_log_title">最近操作记录 (%1$d)</string>
+    <string name="dialog_log_empty">暂无操作记录。</string>
 </resources>

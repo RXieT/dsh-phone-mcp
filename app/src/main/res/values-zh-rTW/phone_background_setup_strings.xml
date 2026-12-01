@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="background_gate_checking">正在連線背景屏通道…</string>
+    <string name="background_setup_old_service">App 更新前的舊背景服務仍在執行，未能替換。請在 Shizuku 中停止 DSH Go 服務後重新連線。</string>
+    <string name="background_setup_bind_timeout">連線 Shizuku 服務逾時，請確認它正在執行後重連。</string>
+    <string name="background_setup_unbind_wait">舊連線尚未釋放，請稍後重連。</string>
+    <string name="background_setup_unbind_failed">無法釋放舊連線，請在 Shizuku 中重啟 DSH Go 服務。</string>
+    <string name="background_setup_bind_failed">無法連線 Shizuku 的背景服務，請重連。</string>
+</resources>

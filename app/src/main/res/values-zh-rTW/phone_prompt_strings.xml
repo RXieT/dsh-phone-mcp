@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="phone_prompt_approval_title">DSH Go · 請你授權</string>
+    <string name="phone_prompt_review_title">DSH Go · 等你檢視</string>
+    <string name="phone_prompt_native_title">DSH Go · 手機操控確認</string>
+    <string name="phone_prompt_handoff_title">DSH Go · 請你操作</string>
+    <string name="phone_prompt_allow_once">允許一次</string>
+    <string name="phone_prompt_allow_app">本輪允許</string>
+    <string name="phone_prompt_reject">取消</string>
+    <string name="phone_prompt_open">去檢視</string>
+    <string name="phone_prompt_later">稍後</string>
+    <string name="phone_prompt_stop">停止任務</string>
+    <string name="phone_prompt_continue">繼續</string>
+    <string name="phone_prompt_remaining">剩餘 %1$d 秒 · 未回應不會授權</string>
+    <string name="phone_prompt_result_channel">手機操控結果</string>
+    <string name="phone_prompt_result_title">DSH Go · 任務完成</string>
+    <string name="phone_prompt_result_text">檢視結果</string>
+    <string name="phone_skill_draft_title">DSH 學會了一個新做法：%1$s</string>
+    <string name="phone_skill_draft_open">點開此對話檢視草稿。</string>
+</resources>

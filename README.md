@@ -18,11 +18,18 @@ Exposes 15 Android device-control tools over standard **MCP Streamable HTTP (`20
 - **Android Shell (`android_shell`)**: Executes non-interactive Android `sh` commands via **Shizuku / Sui** or **Self-ADB** with explicit user confirmation.
 - **Safety Guardrails (`SafetyGate`)**: Native confirmation overlay (`TYPE_ACCESSIBILITY_OVERLAY`), notification fallback, sensitive word / password / banking app / system settings protection, and `A11yKeeper` (`WRITE_SECURE_SETTINGS`).
 
-## MCP Endpoint
+## MCP Endpoint & OAuth 2.1
 
 - **URL**: `http://<bind-address>:<port>/mcp` (default `http://127.0.0.1:8765/mcp`)
 - **Health**: `GET /health`
-- **Auth**: `Authorization: Bearer <token>` header or `?token=<token>` query parameter
+- **Auth**:
+  - **Bearer / Query Token**: `Authorization: Bearer <token>` header or `?token=<token>`
+  - **Standard MCP OAuth 2.1 (for Gemini App Connected Apps)**:
+    - `GET /.well-known/oauth-protected-resource` (RFC 9728)
+    - `GET /.well-known/oauth-authorization-server` / `/.well-known/openid-configuration` (RFC 8414)
+    - `POST /oauth/register` (RFC 7591 Dynamic Client Registration) + CIMD support
+    - `GET/POST /oauth/authorize` (PKCE S256 consent page, authenticated with the app's Bearer Token)
+    - `POST /oauth/token` (`authorization_code` + `refresh_token`)
 - **Protocol**: Streamable HTTP (`POST /mcp` for JSON-RPC `initialize`, `ping`, `tools/list`, `tools/call`; `202 Accepted` for notifications; `DELETE /mcp` to close session; `GET /mcp` returns `405 Method Not Allowed`).
 
 ### Usage Examples
@@ -34,5 +41,8 @@ Exposes 15 Android device-control tools over standard **MCP Streamable HTTP (`20
    adb forward tcp:8765 tcp:8765
    ```
    Then connect to `http://127.0.0.1:8765/mcp`.
-3. **LAN / Tailscale / Gemini Custom MCP**:
-   Switch bind address to `0.0.0.0` (or keep `127.0.0.1` with a local tunnel like `cloudflared` / Tailscale Serve/Funnel) behind a valid HTTPS endpoint and keep Bearer token authentication enabled.
+3. **Gemini App (Connected Apps → Custom Apps)**:
+   1. Expose the app's port over HTTPS (e.g. Cloudflare Tunnel / Tailscale Funnel / reverse proxy).
+   2. Optionally set **Public HTTPS Base URL** in the app UI (e.g. `https://your-domain.example:34417`).
+   3. In `gemini.google.com` → **Settings → Connected Apps → Add a custom app**, enter `https://your-domain.example:34417/mcp`.
+   4. In the OAuth authorization popup, enter your Phone MCP **Bearer Token** and submit.

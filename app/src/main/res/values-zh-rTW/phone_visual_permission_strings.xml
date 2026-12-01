@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="phone_prompt_allow_visual">允許本任務在此範圍使用截圖點擊</string>
+    <string name="phone_confirm_visual_main">允許本任務在「%1$s」當前視窗內，對明確辨識的普通目標使用截圖點擊？未知或敏感目標仍逐次確認。</string>
+    <string name="phone_confirm_visual_background">允許本任務在「%1$s」當前背景任務範圍內，對明確辨識的普通目標使用截圖點擊？未知或敏感目標仍逐次確認；本卡不含原截圖。</string>
+</resources>

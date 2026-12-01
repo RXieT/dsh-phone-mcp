@@ -9,10 +9,24 @@ data class McpConfig(
     val authEnabled: Boolean,
     val token: String,
     val autoStart: Boolean,
+    val publicBaseUrl: String = "",
 ) {
     fun endpointUrl(hostOverride: String? = null): String {
+        if (hostOverride == null && publicBaseUrl.isNotBlank()) {
+            return "${publicBaseUrl.trimEnd('/')}/mcp"
+        }
         val host = hostOverride ?: if (bindAddress == "0.0.0.0") "127.0.0.1" else bindAddress
         return "http://$host:$port/mcp"
+    }
+
+    fun resolveBaseUrl(requestHost: String?, forwardedProto: String?, forwardedHost: String?): String {
+        if (publicBaseUrl.isNotBlank()) return publicBaseUrl.trimEnd('/')
+        val host = (forwardedHost ?: requestHost)?.substringBefore(',')?.trim()?.takeIf { it.isNotBlank() }
+            ?: "127.0.0.1:$port"
+        val proto = forwardedProto?.substringBefore(',')?.trim()?.lowercase()
+            ?.takeIf { it == "http" || it == "https" }
+            ?: if (isLocalHost(host)) "http" else "https"
+        return "$proto://$host"
     }
 
     companion object {
@@ -22,6 +36,7 @@ data class McpConfig(
         private const val K_AUTH = "auth_enabled"
         private const val K_TOKEN = "token"
         private const val K_AUTO_START = "auto_start"
+        private const val K_PUBLIC_BASE_URL = "public_base_url"
 
         private val random = SecureRandom()
 
@@ -29,6 +44,31 @@ data class McpConfig(
             val bytes = ByteArray(16)
             random.nextBytes(bytes)
             return bytes.joinToString("") { "%02x".format(it) }
+        }
+
+        private fun normalizePublicBaseUrl(raw: String?): String {
+            val trimmed = raw?.trim()?.trimEnd('/') ?: ""
+            if (trimmed.isEmpty()) return ""
+            return if (trimmed.endsWith("/mcp", ignoreCase = true)) {
+                trimmed.dropLast(4).trimEnd('/')
+            } else {
+                trimmed
+            }
+        }
+
+        private fun isLocalHost(hostHeader: String): Boolean {
+            val bare = if (hostHeader.startsWith("[")) {
+                hostHeader.substringAfter("[").substringBefore("]")
+            } else {
+                hostHeader.substringBefore(":")
+            }.lowercase()
+            if (bare == "localhost" || bare == "127.0.0.1" || bare == "::1") return true
+            if (bare.startsWith("10.") || bare.startsWith("192.168.")) return true
+            if (bare.startsWith("172.")) {
+                val second = bare.removePrefix("172.").substringBefore('.').toIntOrNull()
+                if (second != null && second in 16..31) return true
+            }
+            return false
         }
 
         fun load(context: Context): McpConfig {
@@ -42,7 +82,8 @@ data class McpConfig(
             val port = prefs.getInt(K_PORT, 8765).coerceIn(1024, 65535)
             val auth = prefs.getBoolean(K_AUTH, true)
             val autoStart = prefs.getBoolean(K_AUTO_START, false)
-            return McpConfig(bind, port, auth, token, autoStart)
+            val publicBaseUrl = normalizePublicBaseUrl(prefs.getString(K_PUBLIC_BASE_URL, ""))
+            return McpConfig(bind, port, auth, token, autoStart, publicBaseUrl)
         }
 
         fun save(context: Context, config: McpConfig): McpConfig {
@@ -50,6 +91,7 @@ data class McpConfig(
                 bindAddress = if (config.bindAddress == "0.0.0.0") "0.0.0.0" else "127.0.0.1",
                 port = config.port.coerceIn(1024, 65535),
                 token = config.token.trim().ifEmpty { generateToken() },
+                publicBaseUrl = normalizePublicBaseUrl(config.publicBaseUrl),
             )
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(K_BIND, clean.bindAddress)
@@ -57,6 +99,7 @@ data class McpConfig(
                 .putBoolean(K_AUTH, clean.authEnabled)
                 .putString(K_TOKEN, clean.token)
                 .putBoolean(K_AUTO_START, clean.autoStart)
+                .putString(K_PUBLIC_BASE_URL, clean.publicBaseUrl)
                 .apply()
             return clean
         }

@@ -1,0 +1,44 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="phone_a11y_label">DSH 手機操控</string>
+    <string name="phone_a11y_description">只在你讓 DSH 做手機上的事時工作：讀取當前螢幕上的文字（必要時截圖），並按你的要求點擊、輸入、滑動。螢幕內容會傳送給你在 DSH 裡選擇的 DeepSeek 模型。操作時螢幕上方有懸浮條，可以隨時暫停、停止或插話；傳送、付款、刪除這類動作會先問你。DSH 不會代填密碼和驗證碼，不會替你付款，也不會改系統設定和權限。</string>
+    
+    <string name="overlay_ball_running">DSH 正在操作手機，點按展開，按住停止</string>
+    <string name="overlay_ball_paused">已暫停，點按展開，按住停止</string>
+    <string name="overlay_ball_waiting">DSH 在等你確認，點按展開</string>
+    <string name="overlay_ball_stopped">已停止</string>
+    <string name="overlay_collapse">收合詳情</string>
+    <string name="overlay_expand">展開詳情</string>
+    <string name="overlay_fold">收成小球</string>
+    <string name="overlay_fold_row">收成小球</string>
+    <string name="overlay_hold_hint">按住暫停鍵或小球 1 秒可直接停止</string>
+    <string name="overlay_thought">DSH 的想法</string>
+    <string name="overlay_stop_description">停止 DSH 的操作</string>
+    <string name="overlay_back_description">回到 DSH Go</string>
+    <string name="overlay_stop_row">停止</string>
+    <string name="overlay_step">第 %1$d 步</string>
+    <string name="overlay_dsh_working">DSH 正在操作</string>
+    <string name="overlay_screen_view">背景屏畫面，僅供檢視。點按切換大小</string>
+    <string name="overlay_screen_minimize">最小化背景屏畫面</string>
+    <string name="overlay_screen_restore">背景屏畫面已最小化。點按展開</string>
+    <string name="overlay_move_left">移到左側</string>
+    <string name="overlay_move_centre">移到中間</string>
+    <string name="overlay_move_right">移到右側</string>
+    <string name="overlay_paused_short">已暫停</string>
+    <string name="overlay_waiting">等你在下方確認</string>
+    <string name="overlay_waived">免確認</string>
+    <string name="overlay_meta_separator">" · "</string>
+    <string name="overlay_unlocks_review">檢視</string>
+    <string name="overlay_unlock_system">系統設定</string>
+    <string name="overlay_unlock_secrets">密碼和驗證碼</string>
+    <string name="overlay_unlock_own_app">DSH Go 自身</string>
+    <string name="overlay_list_separator">、</string>
+    <string name="overlay_preview_waiting">等待背景屏畫面…</string>
+    <string name="overlay_preview_protected">受保護的畫面，已隱藏預覽</string>
+    <string name="overlay_preview_unavailable">暫時無法預覽背景屏</string>
+    <string name="overlay_control_rejected">任務未接受這次操作。</string>
+    <string name="overlay_steer_rejected">未傳送。任務已不能接受這條插話，文字已保留。</string>
+    <string name="overlay_preview_in_use">正在預覽另一任務</string>
+    <string name="background_parallel_limit_invalid">背景任務上限須為 1、2 或 3。</string>
+    <string name="background_parallel_limit_save_failed">背景任務上限保存失敗，請重試。</string>
+</resources>

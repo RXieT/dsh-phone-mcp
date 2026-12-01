@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="phone_background_cleanup_busy">背景屏正在收尾，請稍後重試。</string>
+</resources>

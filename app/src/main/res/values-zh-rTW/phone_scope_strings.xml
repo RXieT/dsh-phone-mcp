@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="phone_scope_busy">背景資源正在佔用或清理，請等待原任務收尾。</string>
+    <string name="phone_scope_history_full">本次服務已保留256個任務的收尾紀錄。請先清理全部任務，再關閉通道並重新選擇；不會自動重啟。</string>
+    <string name="phone_scope_mode_mismatch">背景服務仍採用兼容模式，請先清理並關閉通道，再顯式重新連線。</string>
+</resources>

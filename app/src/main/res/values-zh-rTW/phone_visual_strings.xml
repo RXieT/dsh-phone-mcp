@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="phone_log_coordinate">座標手勢 %1$s · %2$s</string>
+    <string name="phone_confirm_coordinate_long">在「%1$s」長按截圖位置 (%2$s, %3$s)</string>
+    <string name="phone_confirm_coordinate_swipe">在「%1$s」從 (%2$d,%3$d) 滑動到 (%4$d,%5$d)，%6$d 毫秒</string>
+    <string name="phone_status_coordinate">執行截圖座標手勢</string>
+</resources>

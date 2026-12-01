@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Phone MCP</string>
+    <string name="mcp_channel_name">Phone MCP 服務</string>
+    <string name="mcp_channel_desc">在背景保持 Streamable HTTP MCP 服務執行</string>
+    <string name="mcp_notif_title">Phone MCP 服務執行中</string>
+    <string name="mcp_notif_stop_task">停止任務</string>
+    <string name="mcp_notif_stop_server">停止服務</string>
+
+    <string name="ui_title">Phone MCP 服務端</string>
+    <string name="ui_subtitle">Streamable HTTP + OAuth 2.1 · 無障礙操控 · 背景屏 (Root/Shizuku/Sui/ADB) · AGPL-3.0</string>
+    <string name="ui_language_label">介面語言 / Language</string>
+    <string name="ui_lang_system">跟隨系統</string>
+    <string name="ui_lang_zh_cn">简体中文</string>
+    <string name="ui_lang_zh_tw">繁體中文</string>
+    <string name="ui_lang_en">English</string>
+
+    <string name="card_mcp_title">1. MCP Streamable HTTP 與 OAuth 2.1</string>
+    <string name="mcp_status_running">狀態：執行中</string>
+    <string name="mcp_status_error">狀態：錯誤 (%1$s)</string>
+    <string name="mcp_status_stopped">狀態：已停止</string>
+    <string name="mcp_endpoint_fmt">接入位址：%1$s (監聽=%2$s:%3$d)</string>
+    <string name="mcp_oauth_status_fmt">OAuth 2.1：已註冊用戶端=%1$d · 有效權杖=%2$d</string>
+    <string name="btn_start_server">啟動 MCP 服務</string>
+    <string name="btn_stop_server">停止 MCP 服務</string>
+    <string name="label_bind_addr">監聽位址</string>
+    <string name="bind_local">127.0.0.1（本機 / ADB）</string>
+    <string name="bind_all">0.0.0.0（區域網路 / 穿透）</string>
+    <string name="label_port">連接埠 (1024-65535)</string>
+    <string name="label_public_url">公網 HTTPS 基礎位址（選填，用於 Gemini OAuth 探索）</string>
+    <string name="hint_public_url">例如 https://mcp.example.com:34417</string>
+    <string name="switch_auth">啟用 Bearer / OAuth 2.1 驗證</string>
+    <string name="switch_auto_start">開機自動啟動服務</string>
+    <string name="token_fmt">Bearer Token（亦為 OAuth 授權密碼）：%1$s</string>
+    <string name="btn_save_apply">儲存並套用</string>
+    <string name="btn_copy_token">複製 Token</string>
+    <string name="btn_regen_token">重新產生</string>
+    <string name="btn_copy_url">複製 MCP 位址</string>
+    <string name="btn_copy_json">複製 JSON 設定</string>
+    <string name="btn_revoke_oauth">撤銷 OAuth</string>
+    <string name="toast_mcp_saved">MCP 設定已儲存</string>
+    <string name="toast_token_regen">Token 已重新產生</string>
+    <string name="toast_oauth_revoked">已撤銷所有 OAuth 用戶端與權杖</string>
+    <string name="toast_copied_fmt">已複製 %1$s</string>
+
+    <string name="card_ctrl_title">2. 手機操控與權限</string>
+    <string name="switch_master">開啟手機操控（總開關）</string>
+    <string name="a11y_status_fmt">無障礙服務：已開啟=%1$s · 已連線=%2$s</string>
+    <string name="keeper_status_fmt">自動恢復無障礙 (WRITE_SECURE_SETTINGS)：已授權=%1$s · 路徑=%2$s</string>
+    <string name="perm_status_fmt">權限：通知=%1$s · 日曆=%2$s · 電池白名單=%3$s</string>
+    <string name="btn_a11y_settings">無障礙設定</string>
+    <string name="btn_app_info">應用程式資訊（解除受限）</string>
+    <string name="btn_grant_a11y">一鍵授權恢復</string>
+    <string name="btn_test_screen">讀取目前螢幕</string>
+    <string name="btn_perm_notify">通知權限</string>
+    <string name="btn_perm_calendar">日曆權限</string>
+    <string name="btn_perm_battery">忽略電池最佳化</string>
+    <string name="toast_granting_a11y">正在授予 WRITE_SECURE_SETTINGS…</string>
+    <string name="toast_granted">授權成功！</string>
+    <string name="toast_grant_failed">授權失敗（請先連線 Shizuku/ADB/Root 或用電腦 adb 授權）</string>
+    <string name="dialog_screen_ok">讀屏成功</string>
+    <string name="dialog_screen_fail">讀屏失敗</string>
+    <string name="dialog_ok">確定</string>
+
+    <string name="card_overlay_title">3. 懸浮條與懸浮球（任務態）</string>
+    <string name="switch_overlay_autofold">閒置時自動收成懸浮球</string>
+    <string name="switch_overlay_glow">操作時顯示螢幕邊緣光效</string>
+    <string name="label_overlay_opacity">懸浮球閒置不透明度</string>
+
+    <string name="card_bg_title">4. 勿擾模式（背景虛擬螢幕，Android 14+）</string>
+    <string name="bg_status_fmt">模式：%1$s · 就緒=%2$s</string>
+    <string name="bg_reason_fmt">\n原因：%1$s</string>
+    <string name="mode_off">關閉</string>
+    <string name="mode_shizuku">Shizuku</string>
+    <string name="mode_sui">Sui</string>
+    <string name="mode_adb">自連 ADB（無線偵錯）</string>
+    <string name="mode_root">Root (su)</string>
+    <string name="btn_req_shizuku">請求 Shizuku 權限</string>
+    <string name="btn_reconnect_mode">重連目前通道</string>
+    <string name="label_self_adb">自連 ADB 無線配對與連線</string>
+    <string name="hint_adb_code">6 位無線偵錯配對碼</string>
+    <string name="hint_adb_pair_port">配對連接埠（選填）</string>
+    <string name="hint_adb_conn_port">連線連接埠（選填）</string>
+    <string name="btn_notif_pair">通知列配對助手</string>
+    <string name="btn_pair_adb">配對 ADB</string>
+    <string name="btn_connect_adb">連線自連 ADB</string>
+    <string name="switch_bg_keep">保持背景通道（斷線自動恢復）</string>
+    <string name="switch_bg_preview">顯示背景屏即時預覽小窗</string>
+    <string name="label_bg_parallel">背景並行任務上限</string>
+    <string name="toast_shizuku_ok">已請求/已取得 Shizuku 權限</string>
+    <string name="toast_shizuku_fail">Shizuku 無法使用</string>
+    <string name="toast_connected">已連線</string>
+    <string name="toast_failed">操作失敗</string>
+    <string name="toast_check_notif">請在通知列輸入配對碼</string>
+    <string name="toast_paired">配對成功！</string>
+    <string name="toast_adb_connected">ADB 已連線</string>
+
+    <string name="card_shell_title">5. Android Shell（android_shell 工具）</string>
+    <string name="shell_status_fmt">Shell：啟用=%1$s · 後端=%2$s · 就緒=%3$s · uid=%4$s</string>
+    <string name="shell_reason_fmt"> · 原因=%1$s</string>
+    <string name="switch_shell_enable">啟用 Android Shell 工具</string>
+    <string name="shell_shizuku">Shizuku / Sui</string>
+    <string name="shell_adb">自連 ADB</string>
+    <string name="btn_connect_shell">連線 Shell</string>
+    <string name="toast_shell_connected">Shell 已連線</string>
+
+    <string name="card_safety_title">6. 安全與確認策略</string>
+    <string name="label_confirm_mode">確認方式</string>
+    <string name="confirm_ask">每次詢問</string>
+    <string name="confirm_task">本輪免確認</string>
+    <string name="confirm_always">始終允許</string>
+    <string name="switch_unlock_system">解除限制：系統設定 / 安裝器</string>
+    <string name="switch_unlock_secret">解除限制：密碼 / 驗證碼輸入框</string>
+    <string name="switch_unlock_own">解除限制：允許操作本 App 自身</string>
+    <string name="switch_ocr">本機中文文字辨識（ML Kit OCR）</string>
+    <string name="btn_stop_all">急停全部任務</string>
+    <string name="btn_action_log">檢視操作紀錄</string>
+    <string name="toast_all_stopped">已停止全部任務</string>
+    <string name="dialog_log_title">最近操作紀錄 (%1$d)</string>
+    <string name="dialog_log_empty">尚無操作紀錄。</string>
+</resources>

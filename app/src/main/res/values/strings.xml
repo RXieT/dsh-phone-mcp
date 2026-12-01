@@ -6,4 +6,116 @@
     <string name="mcp_notif_title">Phone MCP is running</string>
     <string name="mcp_notif_stop_task">Stop Task</string>
     <string name="mcp_notif_stop_server">Stop Server</string>
+
+    <string name="ui_title">Phone MCP Server</string>
+    <string name="ui_subtitle">Streamable HTTP + OAuth 2.1 · Accessibility · Background Display (Root/Shizuku/Sui/ADB) · AGPL-3.0</string>
+    <string name="ui_language_label">Language / 语言 / 語言</string>
+    <string name="ui_lang_system">System</string>
+    <string name="ui_lang_zh_cn">简体中文</string>
+    <string name="ui_lang_zh_tw">繁體中文</string>
+    <string name="ui_lang_en">English</string>
+
+    <string name="card_mcp_title">1. MCP Streamable HTTP &amp; OAuth 2.1</string>
+    <string name="mcp_status_running">Status: RUNNING</string>
+    <string name="mcp_status_error">Status: ERROR (%1$s)</string>
+    <string name="mcp_status_stopped">Status: STOPPED</string>
+    <string name="mcp_endpoint_fmt">Endpoint: %1$s (bind=%2$s:%3$d)</string>
+    <string name="mcp_oauth_status_fmt">OAuth 2.1: clients=%1$d · active tokens=%2$d</string>
+    <string name="btn_start_server">Start MCP Server</string>
+    <string name="btn_stop_server">Stop MCP Server</string>
+    <string name="label_bind_addr">Bind Address</string>
+    <string name="bind_local">127.0.0.1 (Local / ADB)</string>
+    <string name="bind_all">0.0.0.0 (LAN / Tunnel)</string>
+    <string name="label_port">Port (1024-65535)</string>
+    <string name="label_public_url">Public HTTPS Base URL (optional, for Gemini OAuth discovery)</string>
+    <string name="hint_public_url">e.g. https://mcp.example.com:34417</string>
+    <string name="switch_auth">Require Bearer / OAuth 2.1 Auth</string>
+    <string name="switch_auto_start">Auto-start on device boot</string>
+    <string name="token_fmt">Bearer Token (also OAuth passcode): %1$s</string>
+    <string name="btn_save_apply">Save &amp; Apply</string>
+    <string name="btn_copy_token">Copy Token</string>
+    <string name="btn_regen_token">Regenerate</string>
+    <string name="btn_copy_url">Copy MCP URL</string>
+    <string name="btn_copy_json">Copy JSON</string>
+    <string name="btn_revoke_oauth">Revoke OAuth</string>
+    <string name="toast_mcp_saved">MCP settings saved</string>
+    <string name="toast_token_regen">Token regenerated</string>
+    <string name="toast_oauth_revoked">All OAuth clients &amp; tokens revoked</string>
+    <string name="toast_copied_fmt">Copied %1$s</string>
+
+    <string name="card_ctrl_title">2. Phone Control &amp; Permissions</string>
+    <string name="switch_master">Enable Phone Control (Master Switch)</string>
+    <string name="a11y_status_fmt">Accessibility: enabled=%1$s · connected=%2$s</string>
+    <string name="keeper_status_fmt">Auto-Restore A11y (WRITE_SECURE_SETTINGS): granted=%1$s · path=%2$s</string>
+    <string name="perm_status_fmt">Permissions: notifications=%1$s · calendar=%2$s · batteryExempt=%3$s</string>
+    <string name="btn_a11y_settings">Accessibility Settings</string>
+    <string name="btn_app_info">App Info (Restricted)</string>
+    <string name="btn_grant_a11y">Grant Auto-Restore</string>
+    <string name="btn_test_screen">Test Screen Read</string>
+    <string name="btn_perm_notify">Notify Perm</string>
+    <string name="btn_perm_calendar">Calendar Perm</string>
+    <string name="btn_perm_battery">Battery Exempt</string>
+    <string name="toast_granting_a11y">Granting WRITE_SECURE_SETTINGS...</string>
+    <string name="toast_granted">Granted!</string>
+    <string name="toast_grant_failed">Failed (connect Shizuku/ADB/Root or grant via adb)</string>
+    <string name="dialog_screen_ok">Screen Read OK</string>
+    <string name="dialog_screen_fail">Screen Read Failed</string>
+    <string name="dialog_ok">OK</string>
+
+    <string name="card_overlay_title">3. Floating Bar &amp; Ball (Task Overlay)</string>
+    <string name="switch_overlay_autofold">Auto-collapse to floating ball when idle</string>
+    <string name="switch_overlay_glow">Screen edge glow while operating</string>
+    <string name="label_overlay_opacity">Idle Floating Ball Opacity</string>
+
+    <string name="card_bg_title">4. Background Virtual Display (Do-Not-Disturb, Android 14+)</string>
+    <string name="bg_status_fmt">Mode: %1$s · ready=%2$s</string>
+    <string name="bg_reason_fmt">\nReason: %1$s</string>
+    <string name="mode_off">Off</string>
+    <string name="mode_shizuku">Shizuku</string>
+    <string name="mode_sui">Sui</string>
+    <string name="mode_adb">Self-ADB (Wireless Debugging)</string>
+    <string name="mode_root">Root (su)</string>
+    <string name="btn_req_shizuku">Request Shizuku</string>
+    <string name="btn_reconnect_mode">Reconnect Mode</string>
+    <string name="label_self_adb">Self-ADB Wireless Pairing / Connect</string>
+    <string name="hint_adb_code">6-digit pairing code</string>
+    <string name="hint_adb_pair_port">Pairing port (optional)</string>
+    <string name="hint_adb_conn_port">Connect port (optional)</string>
+    <string name="btn_notif_pair">Notif Pair Helper</string>
+    <string name="btn_pair_adb">Pair ADB</string>
+    <string name="btn_connect_adb">Connect Self-ADB</string>
+    <string name="switch_bg_keep">Keep Background Channel Alive (Auto-Restore)</string>
+    <string name="switch_bg_preview">Background Screen Preview Window</string>
+    <string name="label_bg_parallel">Background Parallel Limit</string>
+    <string name="toast_shizuku_ok">Shizuku permission requested/ok</string>
+    <string name="toast_shizuku_fail">Shizuku unavailable</string>
+    <string name="toast_connected">Connected</string>
+    <string name="toast_failed">Failed</string>
+    <string name="toast_check_notif">Check notification shade</string>
+    <string name="toast_paired">Paired!</string>
+    <string name="toast_adb_connected">ADB Connected</string>
+
+    <string name="card_shell_title">5. Android Shell (android_shell tool)</string>
+    <string name="shell_status_fmt">Shell: enabled=%1$s · backend=%2$s · ready=%3$s · uid=%4$s</string>
+    <string name="shell_reason_fmt"> · reason=%1$s</string>
+    <string name="switch_shell_enable">Enable Android Shell Tool</string>
+    <string name="shell_shizuku">Shizuku / Sui</string>
+    <string name="shell_adb">Self-ADB</string>
+    <string name="btn_connect_shell">Connect Shell</string>
+    <string name="toast_shell_connected">Shell connected</string>
+
+    <string name="card_safety_title">6. Safety &amp; Policy</string>
+    <string name="label_confirm_mode">Confirmation Mode</string>
+    <string name="confirm_ask">Ask</string>
+    <string name="confirm_task">Per-Turn</string>
+    <string name="confirm_always">Always Allow</string>
+    <string name="switch_unlock_system">Unlock: System Settings / Installers</string>
+    <string name="switch_unlock_secret">Unlock: Password / OTP Fields</string>
+    <string name="switch_unlock_own">Unlock: Own App Control</string>
+    <string name="switch_ocr">Local Chinese OCR (ML Kit)</string>
+    <string name="btn_stop_all">Stop All Tasks</string>
+    <string name="btn_action_log">Action Log</string>
+    <string name="toast_all_stopped">All tasks stopped</string>
+    <string name="dialog_log_title">Recent Actions (%1$d)</string>
+    <string name="dialog_log_empty">No actions recorded yet.</string>
 </resources>

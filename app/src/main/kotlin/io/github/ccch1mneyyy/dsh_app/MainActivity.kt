@@ -30,18 +30,21 @@ import androidx.core.content.ContextCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
+import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
 import io.github.ccch1mneyyy.dsh_app.mcp.McpConfig
 import io.github.ccch1mneyyy.dsh_app.mcp.McpForegroundService
+import io.github.ccch1mneyyy.dsh_app.mcp.McpOAuthStore
 import io.github.ccch1mneyyy.dsh_app.phone.ConfirmMode
-import io.github.ccch1mneyyy.dsh_app.phone.Json
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneControl
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.MlKitLocalOcr
+import io.github.ccch1mneyyy.dsh_app.phone.a11y.OverlayPrefs
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
     private lateinit var control: PhoneControl
@@ -55,13 +58,18 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread { renderMcpStatus() }
     }
 
+    // Language views
+    private lateinit var langGroup: RadioGroup
+
     // MCP views
     private lateinit var mcpStatusText: TextView
     private lateinit var mcpEndpointText: TextView
+    private lateinit var mcpOAuthText: TextView
     private lateinit var mcpStartStopBtn: Button
     private lateinit var bindLocalRadio: RadioButton
     private lateinit var bindAllRadio: RadioButton
     private lateinit var portEdit: EditText
+    private lateinit var publicUrlEdit: EditText
     private lateinit var authSwitch: MaterialSwitch
     private lateinit var autoStartSwitch: MaterialSwitch
     private lateinit var tokenText: TextView
@@ -71,6 +79,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var a11yStatusText: TextView
     private lateinit var keeperStatusText: TextView
     private lateinit var permStatusText: TextView
+
+    // Overlay views
+    private lateinit var overlayAutoFoldSwitch: MaterialSwitch
+    private lateinit var overlayEdgeGlowSwitch: MaterialSwitch
+    private lateinit var overlayOpacityGroup: RadioGroup
 
     // Background display views
     private lateinit var bgStatusText: TextView
@@ -95,6 +108,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var unlockOwnSwitch: MaterialSwitch
     private lateinit var ocrSwitch: MaterialSwitch
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppStrings.wrapBaseContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         control = PhoneControl.get(this)
@@ -102,6 +119,7 @@ class MainActivity : AppCompatActivity() {
         control.prompts.handleOpenIntent(intent)
         loadConfigIntoInputs()
         renderMcpStatus()
+        renderOverlayControls()
         renderPolicyControls()
         control.status { res -> res.getOrNull()?.let { runOnUiThread { renderStatus(it) } } }
     }
@@ -122,6 +140,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         control.prompts.attachActivity(this, this)
         renderMcpStatus()
+        renderOverlayControls()
         renderPolicyControls()
         control.status { res -> res.getOrNull()?.let { runOnUiThread { renderStatus(it) } } }
     }
@@ -151,27 +170,60 @@ class MainActivity : AppCompatActivity() {
         }
         scroll.addView(root)
 
-        // Header
+        // Header + Language switcher
         root.addView(TextView(this).apply {
-            text = "Phone MCP Server"
+            text = getString(R.string.ui_title)
             textSize = 24f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#182032"))
         })
         root.addView(TextView(this).apply {
-            text = "Standalone MCP Streamable HTTP · Accessibility · Background Display (Root/Shizuku/Sui/ADB) · AGPL-3.0"
+            text = getString(R.string.ui_subtitle)
             textSize = 12f
             setTextColor(Color.parseColor("#5B6478"))
-            setPadding(0, dp(4), 0, dp(14))
+            setPadding(0, dp(4), 0, dp(8))
         })
 
-        // 1. MCP Server Card
-        val mcpCard = addCard(root, "1. MCP Streamable HTTP Server")
-        mcpStatusText = addInfoText(mcpCard, "Status: Stopped")
-        mcpEndpointText = addInfoText(mcpCard, "Endpoint: -")
+        root.addView(label(getString(R.string.ui_language_label)))
+        langGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        val langs = listOf(
+            null to getString(R.string.ui_lang_system),
+            AppStrings.LANG_ZH_CN to getString(R.string.ui_lang_zh_cn),
+            AppStrings.LANG_ZH_TW to getString(R.string.ui_lang_zh_tw),
+            AppStrings.LANG_EN to getString(R.string.ui_lang_en),
+        )
+        val curLang = AppStrings.language(this)
+        suppressUiEvents = true
+        langs.forEachIndexed { idx, (code, labelText) ->
+            val rb = RadioButton(this).apply {
+                id = 6000 + idx
+                tag = code ?: AppStrings.LANG_SYSTEM
+                text = labelText
+                textSize = 12f
+            }
+            langGroup.addView(rb)
+            if (code == curLang) langGroup.check(rb.id)
+        }
+        suppressUiEvents = false
+        langGroup.setOnCheckedChangeListener { group, checkedId ->
+            if (suppressUiEvents) return@setOnCheckedChangeListener
+            val code = group.findViewById<RadioButton>(checkedId)?.tag as? String ?: return@setOnCheckedChangeListener
+            AppStrings.setLanguage(this, code)
+            recreate()
+        }
+        root.addView(langGroup)
+
+        // 1. MCP Server & OAuth 2.1 Card
+        val mcpCard = addCard(root, getString(R.string.card_mcp_title))
+        mcpStatusText = addInfoText(mcpCard, getString(R.string.mcp_status_stopped))
+        mcpEndpointText = addInfoText(mcpCard, "-")
+        mcpOAuthText = addInfoText(mcpCard, "-")
 
         mcpStartStopBtn = Button(this).apply {
-            text = "Start MCP Server"
+            text = getString(R.string.btn_start_server)
             setOnClickListener {
                 if (McpForegroundService.isRunning) {
                     McpForegroundService.stop(this@MainActivity)
@@ -184,49 +236,56 @@ class MainActivity : AppCompatActivity() {
         }
         mcpCard.addView(mcpStartStopBtn)
 
-        mcpCard.addView(label("Bind Address"))
+        mcpCard.addView(label(getString(R.string.label_bind_addr)))
         val bindGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        bindLocalRadio = RadioButton(this).apply { id = 1001; text = "127.0.0.1 (Local/ADB)" }
-        bindAllRadio = RadioButton(this).apply { id = 1002; text = "0.0.0.0 (LAN/Tailscale)" }
+        bindLocalRadio = RadioButton(this).apply { id = 1001; text = getString(R.string.bind_local) }
+        bindAllRadio = RadioButton(this).apply { id = 1002; text = getString(R.string.bind_all) }
         bindGroup.addView(bindLocalRadio)
         bindGroup.addView(bindAllRadio)
         mcpCard.addView(bindGroup)
 
-        mcpCard.addView(label("Port (1024-65535)"))
+        mcpCard.addView(label(getString(R.string.label_port)))
         portEdit = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             hint = "8765"
         }
         mcpCard.addView(portEdit)
 
-        authSwitch = MaterialSwitch(this).apply { text = "Require Bearer / ?token= Auth" }
+        mcpCard.addView(label(getString(R.string.label_public_url)))
+        publicUrlEdit = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            hint = getString(R.string.hint_public_url)
+        }
+        mcpCard.addView(publicUrlEdit)
+
+        authSwitch = MaterialSwitch(this).apply { text = getString(R.string.switch_auth) }
         mcpCard.addView(authSwitch)
 
-        autoStartSwitch = MaterialSwitch(this).apply { text = "Auto-start on device boot" }
+        autoStartSwitch = MaterialSwitch(this).apply { text = getString(R.string.switch_auto_start) }
         mcpCard.addView(autoStartSwitch)
 
-        tokenText = addInfoText(mcpCard, "Token: -")
+        tokenText = addInfoText(mcpCard, "-")
         mcpCard.addView(rowOf(
-            btn("Save & Apply") {
+            btn(getString(R.string.btn_save_apply)) {
                 saveMcpInputs(restartIfRunning = true)
-                toast("MCP settings saved")
+                toast(getString(R.string.toast_mcp_saved))
             },
-            btn("Copy Token") {
+            btn(getString(R.string.btn_copy_token)) {
                 copyText("MCP Token", McpConfig.load(this).token)
             },
-            btn("Regenerate") {
+            btn(getString(R.string.btn_regen_token)) {
                 McpConfig.regenerateToken(this)
                 loadConfigIntoInputs()
                 if (McpForegroundService.isRunning) McpForegroundService.start(this)
                 renderMcpStatus()
-                toast("Token regenerated")
+                toast(getString(R.string.toast_token_regen))
             },
         ))
         mcpCard.addView(rowOf(
-            btn("Copy MCP URL") {
+            btn(getString(R.string.btn_copy_url)) {
                 copyText("MCP URL", currentDisplayEndpoint())
             },
-            btn("Copy JSON Config") {
+            btn(getString(R.string.btn_copy_json)) {
                 val cfg = McpConfig.load(this)
                 val url = currentDisplayEndpoint()
                 val json = if (cfg.authEnabled) {
@@ -234,14 +293,19 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     """{"mcpServers":{"android-phone":{"type":"http","url":"$url"}}}"""
                 }
-                copyText("MCP Client Config", json)
+                copyText("MCP JSON", json)
+            },
+            btn(getString(R.string.btn_revoke_oauth)) {
+                McpOAuthStore.get(this).revokeAll()
+                renderMcpStatus()
+                toast(getString(R.string.toast_oauth_revoked))
             },
         ))
 
         // 2. Phone Control & Permissions Card
-        val ctrlCard = addCard(root, "2. Phone Control & Permissions")
+        val ctrlCard = addCard(root, getString(R.string.card_ctrl_title))
         masterSwitch = MaterialSwitch(this).apply {
-            text = "Enable Phone Control (Master Switch)"
+            text = getString(R.string.switch_master)
             setOnCheckedChangeListener { _, checked ->
                 if (suppressUiEvents) return@setOnCheckedChangeListener
                 worker.execute {
@@ -251,121 +315,158 @@ class MainActivity : AppCompatActivity() {
             }
         }
         ctrlCard.addView(masterSwitch)
-        a11yStatusText = addInfoText(ctrlCard, "Accessibility: -")
-        keeperStatusText = addInfoText(ctrlCard, "Auto-Restore A11y (WRITE_SECURE_SETTINGS): -")
-        permStatusText = addInfoText(ctrlCard, "Permissions: -")
+        a11yStatusText = addInfoText(ctrlCard, "-")
+        keeperStatusText = addInfoText(ctrlCard, "-")
+        permStatusText = addInfoText(ctrlCard, "-")
 
         ctrlCard.addView(rowOf(
-            btn("Accessibility Settings") { startActivity(control.accessibilitySettingsIntent()) },
-            btn("App Info (Restricted)") { startActivity(control.appDetailsIntent()) },
+            btn(getString(R.string.btn_a11y_settings)) { startActivity(control.accessibilitySettingsIntent()) },
+            btn(getString(R.string.btn_app_info)) { startActivity(control.appDetailsIntent()) },
         ))
         ctrlCard.addView(rowOf(
-            btn("Grant Auto-Restore A11y") {
-                toast("Granting WRITE_SECURE_SETTINGS...")
+            btn(getString(R.string.btn_grant_a11y)) {
+                toast(getString(R.string.toast_granting_a11y))
                 worker.execute {
                     val res = control.grantSecureSettings { !isFinishing && !isDestroyed }
                     runOnUiThread {
-                        val msg = if (res["ok"] == true) "Granted!" else (res["reason"]?.toString() ?: "Failed (connect Shizuku/ADB or run adb pm grant)")
+                        val msg = if (res["ok"] == true) getString(R.string.toast_granted)
+                        else (res["reason"]?.toString() ?: getString(R.string.toast_grant_failed))
                         toast(msg)
                     }
                 }
             },
-            btn("Test Screen Read") {
+            btn(getString(R.string.btn_test_screen)) {
                 worker.execute {
                     val res = control.testScreen()
                     runOnUiThread {
-                        val title = if (res["ok"] == true) "Screen Read OK" else "Screen Read Failed"
-                        val body = (res["text"] ?: res["reason"] ?: "Empty").toString()
+                        val title = if (res["ok"] == true) getString(R.string.dialog_screen_ok) else getString(R.string.dialog_screen_fail)
+                        val body = (res["text"] ?: res["reason"] ?: "-").toString()
                         AlertDialog.Builder(this).setTitle(title).setMessage(body.take(4000))
-                            .setPositiveButton("OK", null).show()
+                            .setPositiveButton(getString(R.string.dialog_ok), null).show()
                     }
                 }
             },
         ))
         ctrlCard.addView(rowOf(
-            btn("Notify Perm") { ensureNotificationsPermissionIfNeeded(forcePrompt = true) },
-            btn("Calendar Perm") {
+            btn(getString(R.string.btn_perm_notify)) { ensureNotificationsPermissionIfNeeded(forcePrompt = true) },
+            btn(getString(R.string.btn_perm_calendar)) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CALENDAR), 102)
             },
-            btn("Battery Exempt") { requestBatteryExemption() },
+            btn(getString(R.string.btn_perm_battery)) { requestBatteryExemption() },
         ))
 
-        // 3. Background Virtual Display (不打扰模式)
-        val bgCard = addCard(root, "3. Background Virtual Display (不打扰模式, Android 14+)")
-        bgStatusText = addInfoText(bgCard, "Mode: off")
+        // 3. Floating Bar & Ball (OverlayPrefs) Card
+        val overlayCard = addCard(root, getString(R.string.card_overlay_title))
+        overlayAutoFoldSwitch = MaterialSwitch(this).apply {
+            text = getString(R.string.switch_overlay_autofold)
+            setOnCheckedChangeListener { _, checked ->
+                if (!suppressUiEvents) OverlayPrefs.write(this@MainActivity, mapOf("autoCollapse" to checked))
+            }
+        }
+        overlayEdgeGlowSwitch = MaterialSwitch(this).apply {
+            text = getString(R.string.switch_overlay_glow)
+            setOnCheckedChangeListener { _, checked ->
+                if (!suppressUiEvents) OverlayPrefs.write(this@MainActivity, mapOf("edgeGlow" to checked))
+            }
+        }
+        overlayCard.addView(overlayAutoFoldSwitch)
+        overlayCard.addView(overlayEdgeGlowSwitch)
+        overlayCard.addView(label(getString(R.string.label_overlay_opacity)))
+        overlayOpacityGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        listOf(30, 50, 70, 100).forEach { pct ->
+            overlayOpacityGroup.addView(RadioButton(this).apply {
+                id = 7000 + pct
+                tag = pct
+                text = "$pct%"
+            })
+        }
+        overlayOpacityGroup.setOnCheckedChangeListener { group, checkedId ->
+            if (suppressUiEvents) return@setOnCheckedChangeListener
+            val pct = group.findViewById<RadioButton>(checkedId)?.tag as? Int ?: return@setOnCheckedChangeListener
+            OverlayPrefs.write(this, mapOf("idleOpacity" to (pct / 100.0)))
+        }
+        overlayCard.addView(overlayOpacityGroup)
+
+        // 4. Background Virtual Display (Do-Not-Disturb)
+        val bgCard = addCard(root, getString(R.string.card_bg_title))
+        bgStatusText = addInfoText(bgCard, "-")
         bgModeRadioGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
-        val modes = listOf("off" to "Off", "shizuku" to "Shizuku", "sui" to "Sui", "adb" to "Self-ADB (Wireless Debugging)", "root" to "Root (su)")
+        val modes = listOf(
+            "off" to getString(R.string.mode_off),
+            "shizuku" to getString(R.string.mode_shizuku),
+            "sui" to getString(R.string.mode_sui),
+            "adb" to getString(R.string.mode_adb),
+            "root" to getString(R.string.mode_root),
+        )
         modes.forEachIndexed { idx, (wire, labelText) ->
-            val rb = RadioButton(this).apply {
+            bgModeRadioGroup.addView(RadioButton(this).apply {
                 id = 2000 + idx
                 tag = wire
                 text = labelText
-            }
-            bgModeRadioGroup.addView(rb)
+            })
         }
         bgModeRadioGroup.setOnCheckedChangeListener { group, checkedId ->
             if (suppressUiEvents) return@setOnCheckedChangeListener
-            val rb = group.findViewById<RadioButton>(checkedId) ?: return@setOnCheckedChangeListener
-            val mode = rb.tag as? String ?: return@setOnCheckedChangeListener
+            val mode = group.findViewById<RadioButton>(checkedId)?.tag as? String ?: return@setOnCheckedChangeListener
             worker.execute {
                 control.background.clearKeepForMode(mode)?.let { control.background.saveKeep(it) }
                 val res = control.background.setBackgroundMode(mode) { !isFinishing && !isDestroyed }
                 runOnUiThread {
-                    if (res["ok"] != true) toast(res["reason"]?.toString() ?: "Mode switch returned false")
+                    if (res["ok"] != true) toast(res["reason"]?.toString() ?: getString(R.string.toast_failed))
                 }
             }
         }
         bgCard.addView(bgModeRadioGroup)
 
         bgCard.addView(rowOf(
-            btn("Request Shizuku Perm") {
+            btn(getString(R.string.btn_req_shizuku)) {
                 worker.execute {
                     val ok = control.background.requestShizukuPermission(null)
-                    runOnUiThread { toast(if (ok) "Shizuku permission requested/ok" else "Shizuku unavailable") }
+                    runOnUiThread { toast(getString(if (ok) R.string.toast_shizuku_ok else R.string.toast_shizuku_fail)) }
                 }
             },
-            btn("Reconnect Mode") {
+            btn(getString(R.string.btn_reconnect_mode)) {
                 val checked = bgModeRadioGroup.findViewById<RadioButton>(bgModeRadioGroup.checkedRadioButtonId)?.tag as? String ?: "off"
                 worker.execute {
                     val res = control.background.setBackgroundMode(checked) { !isFinishing && !isDestroyed }
-                    runOnUiThread { toast(if (res["ok"] == true) "Connected" else (res["reason"]?.toString() ?: "Failed")) }
+                    runOnUiThread { toast(if (res["ok"] == true) getString(R.string.toast_connected) else (res["reason"]?.toString() ?: getString(R.string.toast_failed))) }
                 }
             },
         ))
 
-        bgCard.addView(label("Self-ADB Wireless Pairing / Connect"))
-        adbPairCodeEdit = EditText(this).apply { hint = "6-digit pairing code"; inputType = InputType.TYPE_CLASS_NUMBER }
-        adbPairPortEdit = EditText(this).apply { hint = "Pairing port (optional)"; inputType = InputType.TYPE_CLASS_NUMBER }
-        adbConnectPortEdit = EditText(this).apply { hint = "Connect port (optional)"; inputType = InputType.TYPE_CLASS_NUMBER }
+        bgCard.addView(label(getString(R.string.label_self_adb)))
+        adbPairCodeEdit = EditText(this).apply { hint = getString(R.string.hint_adb_code); inputType = InputType.TYPE_CLASS_NUMBER }
+        adbPairPortEdit = EditText(this).apply { hint = getString(R.string.hint_adb_pair_port); inputType = InputType.TYPE_CLASS_NUMBER }
+        adbConnectPortEdit = EditText(this).apply { hint = getString(R.string.hint_adb_conn_port); inputType = InputType.TYPE_CLASS_NUMBER }
         bgCard.addView(adbPairCodeEdit)
         bgCard.addView(adbPairPortEdit)
         bgCard.addView(rowOf(
-            btn("Notif Pair Helper") {
+            btn(getString(R.string.btn_notif_pair)) {
                 worker.execute {
                     val res = control.background.adbStartPairing()
-                    runOnUiThread { toast(if (res["ok"] == true) "Check notification shade" else (res["reason"]?.toString() ?: "Failed")) }
+                    runOnUiThread { toast(if (res["ok"] == true) getString(R.string.toast_check_notif) else (res["reason"]?.toString() ?: getString(R.string.toast_failed))) }
                 }
             },
-            btn("Pair ADB") {
+            btn(getString(R.string.btn_pair_adb)) {
                 val code = adbPairCodeEdit.text.toString().trim()
                 val port = adbPairPortEdit.text.toString().trim().toIntOrNull()
                 worker.execute {
                     val res = control.background.adbPair(code, port)
-                    runOnUiThread { toast(if (res["ok"] == true) "Paired!" else (res["reason"]?.toString() ?: "Pair failed")) }
+                    runOnUiThread { toast(if (res["ok"] == true) getString(R.string.toast_paired) else (res["reason"]?.toString() ?: getString(R.string.toast_failed))) }
                 }
             },
         ))
         bgCard.addView(adbConnectPortEdit)
-        bgCard.addView(btn("Connect Self-ADB") {
+        bgCard.addView(btn(getString(R.string.btn_connect_adb)) {
             val port = adbConnectPortEdit.text.toString().trim().toIntOrNull()
             worker.execute {
                 val res = control.background.adbConnect(port) { !isFinishing && !isDestroyed }
-                runOnUiThread { toast(if (res["ok"] == true) "ADB Connected" else (res["reason"]?.toString() ?: "Connect failed")) }
+                runOnUiThread { toast(if (res["ok"] == true) getString(R.string.toast_adb_connected) else (res["reason"]?.toString() ?: getString(R.string.toast_failed))) }
             }
         })
 
         bgKeepSwitch = MaterialSwitch(this).apply {
-            text = "Keep Background Channel Alive (Auto-Restore)"
+            text = getString(R.string.switch_bg_keep)
             setOnCheckedChangeListener { _, checked ->
                 if (suppressUiEvents) return@setOnCheckedChangeListener
                 val selected = bgModeRadioGroup.findViewById<RadioButton>(bgModeRadioGroup.checkedRadioButtonId)?.tag as? String ?: "off"
@@ -373,9 +474,9 @@ class MainActivity : AppCompatActivity() {
                     val (ticket, err) = control.background.changeKeep(selected, checked)
                     if (ticket != null) {
                         val res = control.background.saveKeep(ticket)
-                        if (res["ok"] != true) runOnUiThread { toast(res["reason"]?.toString() ?: "Save failed") }
+                        if (res["ok"] != true) runOnUiThread { toast(res["reason"]?.toString() ?: getString(R.string.toast_failed)) }
                     } else if (err != null) {
-                        runOnUiThread { toast("Keep unavailable: $err") }
+                        runOnUiThread { toast(err) }
                     }
                 }
             }
@@ -383,15 +484,14 @@ class MainActivity : AppCompatActivity() {
         bgCard.addView(bgKeepSwitch)
 
         bgPreviewSwitch = MaterialSwitch(this).apply {
-            text = "Background Screen Preview Window"
+            text = getString(R.string.switch_bg_preview)
             setOnCheckedChangeListener { _, checked ->
-                if (suppressUiEvents) return@setOnCheckedChangeListener
-                control.preview.setEnabled(checked)
+                if (!suppressUiEvents) control.preview.setEnabled(checked)
             }
         }
         bgCard.addView(bgPreviewSwitch)
 
-        bgCard.addView(label("Background Parallel Limit"))
+        bgCard.addView(label(getString(R.string.label_bg_parallel)))
         bgParallelGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         listOf(1, 2, 3).forEach { n ->
             bgParallelGroup.addView(RadioButton(this).apply { id = 3000 + n; tag = n; text = "$n" })
@@ -403,11 +503,11 @@ class MainActivity : AppCompatActivity() {
         }
         bgCard.addView(bgParallelGroup)
 
-        // 4. Android Shell Card
-        val shellCard = addCard(root, "4. Android Shell (android_shell tool)")
-        shellStatusText = addInfoText(shellCard, "Shell: -")
+        // 5. Android Shell Card
+        val shellCard = addCard(root, getString(R.string.card_shell_title))
+        shellStatusText = addInfoText(shellCard, "-")
         shellEnableSwitch = MaterialSwitch(this).apply {
-            text = "Enable Android Shell Tool"
+            text = getString(R.string.switch_shell_enable)
             setOnCheckedChangeListener { _, checked ->
                 if (suppressUiEvents) return@setOnCheckedChangeListener
                 val backend = if (shellAdbRadio.isChecked) "adb" else "shizuku"
@@ -416,8 +516,8 @@ class MainActivity : AppCompatActivity() {
         }
         shellCard.addView(shellEnableSwitch)
         val shellGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        shellShizukuRadio = RadioButton(this).apply { id = 4001; text = "Shizuku / Sui" }
-        shellAdbRadio = RadioButton(this).apply { id = 4002; text = "Self-ADB" }
+        shellShizukuRadio = RadioButton(this).apply { id = 4001; text = getString(R.string.shell_shizuku) }
+        shellAdbRadio = RadioButton(this).apply { id = 4002; text = getString(R.string.shell_adb) }
         shellGroup.addView(shellShizukuRadio)
         shellGroup.addView(shellAdbRadio)
         shellGroup.setOnCheckedChangeListener { _, _ ->
@@ -427,25 +527,29 @@ class MainActivity : AppCompatActivity() {
         }
         shellCard.addView(shellGroup)
         shellCard.addView(rowOf(
-            btn("Request Shizuku") {
+            btn(getString(R.string.btn_req_shizuku)) {
                 worker.execute {
                     val ok = control.shell.requestShizukuPermission()
-                    runOnUiThread { toast(if (ok) "Requested/Granted" else "Shizuku unavailable") }
+                    runOnUiThread { toast(getString(if (ok) R.string.toast_shizuku_ok else R.string.toast_shizuku_fail)) }
                 }
             },
-            btn("Connect Shell") {
+            btn(getString(R.string.btn_connect_shell)) {
                 worker.execute {
                     val res = control.shell.connect()
-                    runOnUiThread { toast(if (res["ok"] == true) "Shell connected" else (res["errorCode"]?.toString() ?: "Connect failed")) }
+                    runOnUiThread { toast(if (res["ok"] == true) getString(R.string.toast_shell_connected) else (res["errorCode"]?.toString() ?: getString(R.string.toast_failed))) }
                 }
             },
         ))
 
-        // 5. Safety & Policy Card
-        val safeCard = addCard(root, "5. Safety & Policy")
-        safeCard.addView(label("Confirmation Mode"))
+        // 6. Safety & Policy Card
+        val safeCard = addCard(root, getString(R.string.card_safety_title))
+        safeCard.addView(label(getString(R.string.label_confirm_mode)))
         confirmModeGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        listOf(ConfirmMode.ASK to "Ask", ConfirmMode.TASK to "Per-Turn", ConfirmMode.ALWAYS to "Always Allow").forEachIndexed { idx, (m, labelText) ->
+        listOf(
+            ConfirmMode.ASK to getString(R.string.confirm_ask),
+            ConfirmMode.TASK to getString(R.string.confirm_task),
+            ConfirmMode.ALWAYS to getString(R.string.confirm_always),
+        ).forEachIndexed { idx, (m, labelText) ->
             confirmModeGroup.addView(RadioButton(this).apply { id = 5000 + idx; tag = m.wire; text = labelText })
         }
         confirmModeGroup.setOnCheckedChangeListener { group, checkedId ->
@@ -456,25 +560,25 @@ class MainActivity : AppCompatActivity() {
         safeCard.addView(confirmModeGroup)
 
         unlockSystemSwitch = MaterialSwitch(this).apply {
-            text = "Unlock: System Settings / Installers"
+            text = getString(R.string.switch_unlock_system)
             setOnCheckedChangeListener { _, checked ->
                 if (!suppressUiEvents) worker.execute { control.setPolicies(mapOf("unlocks" to mapOf("systemPages" to checked))) }
             }
         }
         unlockSecretSwitch = MaterialSwitch(this).apply {
-            text = "Unlock: Password / OTP Fields"
+            text = getString(R.string.switch_unlock_secret)
             setOnCheckedChangeListener { _, checked ->
                 if (!suppressUiEvents) worker.execute { control.setPolicies(mapOf("unlocks" to mapOf("secretFields" to checked))) }
             }
         }
         unlockOwnSwitch = MaterialSwitch(this).apply {
-            text = "Unlock: Own App Control"
+            text = getString(R.string.switch_unlock_own)
             setOnCheckedChangeListener { _, checked ->
                 if (!suppressUiEvents) worker.execute { control.setPolicies(mapOf("unlocks" to mapOf("ownApp" to checked))) }
             }
         }
         ocrSwitch = MaterialSwitch(this).apply {
-            text = "Local Chinese OCR (ML Kit)"
+            text = getString(R.string.switch_ocr)
             setOnCheckedChangeListener { _, checked ->
                 if (!suppressUiEvents) worker.execute { control.setPolicies(mapOf("localOcrEnabled" to checked)) }
             }
@@ -485,13 +589,13 @@ class MainActivity : AppCompatActivity() {
         safeCard.addView(ocrSwitch)
 
         safeCard.addView(rowOf(
-            btn("Stop All Tasks") {
+            btn(getString(R.string.btn_stop_all)) {
                 worker.execute {
-                    control.stopAllTasks("用户在界面停止")
-                    runOnUiThread { toast("All tasks stopped") }
+                    control.stopAllTasks(getString(R.string.toast_all_stopped))
+                    runOnUiThread { toast(getString(R.string.toast_all_stopped)) }
                 }
             },
-            btn("Action Log") { showActionLog() },
+            btn(getString(R.string.btn_action_log)) { showActionLog() },
         ))
 
         setContentView(scroll)
@@ -502,9 +606,10 @@ class MainActivity : AppCompatActivity() {
         bindLocalRadio.isChecked = cfg.bindAddress == "127.0.0.1"
         bindAllRadio.isChecked = cfg.bindAddress == "0.0.0.0"
         portEdit.setText(cfg.port.toString())
+        publicUrlEdit.setText(cfg.publicBaseUrl)
         authSwitch.isChecked = cfg.authEnabled
         autoStartSwitch.isChecked = cfg.autoStart
-        tokenText.text = "Bearer Token: ${cfg.token}"
+        tokenText.text = getString(R.string.token_fmt, cfg.token)
     }
 
     private fun saveMcpInputs(restartIfRunning: Boolean) {
@@ -518,9 +623,11 @@ class MainActivity : AppCompatActivity() {
                 port = port,
                 authEnabled = authSwitch.isChecked,
                 autoStart = autoStartSwitch.isChecked,
+                publicBaseUrl = publicUrlEdit.text.toString(),
             ),
         )
         portEdit.setText(updated.port.toString())
+        publicUrlEdit.setText(updated.publicBaseUrl)
         if (restartIfRunning && McpForegroundService.isRunning) {
             McpForegroundService.start(this)
         }
@@ -529,6 +636,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun currentDisplayEndpoint(): String {
         val cfg = McpConfig.load(this)
+        if (cfg.publicBaseUrl.isNotBlank()) return cfg.endpointUrl()
         return if (cfg.bindAddress == "0.0.0.0") {
             val lanIp = findLanIpv4()
             cfg.endpointUrl(lanIp ?: "127.0.0.1")
@@ -546,16 +654,32 @@ class MainActivity : AppCompatActivity() {
     private fun renderMcpStatus() {
         val running = McpForegroundService.isRunning
         val err = McpForegroundService.lastError
-        mcpStartStopBtn.text = if (running) "Stop MCP Server" else "Start MCP Server"
+        mcpStartStopBtn.text = getString(if (running) R.string.btn_stop_server else R.string.btn_start_server)
         mcpStatusText.text = when {
-            running -> "Status: RUNNING"
-            err != null -> "Status: ERROR ($err)"
-            else -> "Status: STOPPED"
+            running -> getString(R.string.mcp_status_running)
+            err != null -> getString(R.string.mcp_status_error, err)
+            else -> getString(R.string.mcp_status_stopped)
         }
         val cfg = McpConfig.load(this)
         val ep = currentDisplayEndpoint()
-        mcpEndpointText.text = "Endpoint: $ep (bind=${cfg.bindAddress}:${cfg.port})"
-        tokenText.text = "Bearer Token: ${cfg.token}"
+        mcpEndpointText.text = getString(R.string.mcp_endpoint_fmt, ep, cfg.bindAddress, cfg.port)
+        val oauth = McpOAuthStore.get(this)
+        mcpOAuthText.text = getString(R.string.mcp_oauth_status_fmt, oauth.clientCount(), oauth.tokenCount())
+        tokenText.text = getString(R.string.token_fmt, cfg.token)
+    }
+
+    private fun renderOverlayControls() {
+        suppressUiEvents = true
+        try {
+            val prefs = OverlayPrefs.read(this)
+            overlayAutoFoldSwitch.isChecked = prefs.autoFold
+            overlayEdgeGlowSwitch.isChecked = prefs.edgeGlow
+            val pct = (prefs.idleOpacity * 100f).roundToInt()
+            val nearest = listOf(30, 50, 70, 100).minByOrNull { kotlin.math.abs(it - pct) } ?: 70
+            overlayOpacityGroup.check(7000 + nearest)
+        } finally {
+            suppressUiEvents = false
+        }
     }
 
     private fun renderPolicyControls() {
@@ -584,18 +708,18 @@ class MainActivity : AppCompatActivity() {
             val a11y = s["a11y"] as? Map<*, *>
             val a11yEnabled = a11y?.get("enabled") == true
             val a11yConn = a11y?.get("serviceConnected") == true
-            a11yStatusText.text = "Accessibility: enabled=$a11yEnabled · connected=$a11yConn"
+            a11yStatusText.text = getString(R.string.a11y_status_fmt, a11yEnabled.toString(), a11yConn.toString())
 
             val keeper = s["a11yKeeper"] as? Map<*, *>
             val keeperGranted = keeper?.get("granted") == true
-            val keeperPath = keeper?.get("path")
-            keeperStatusText.text = "Auto-Restore A11y: granted=$keeperGranted · path=$keeperPath"
+            val keeperPath = (keeper?.get("path") ?: "-").toString()
+            keeperStatusText.text = getString(R.string.keeper_status_fmt, keeperGranted.toString(), keeperPath)
 
             val notifOk = s["notifications"] == true
             val calOk = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
             val pm = getSystemService(PowerManager::class.java)
             val battOk = pm.isIgnoringBatteryOptimizations(packageName)
-            permStatusText.text = "Permissions: notifications=$notifOk · calendar=$calOk · batteryExempt=$battOk"
+            permStatusText.text = getString(R.string.perm_status_fmt, notifOk.toString(), calOk.toString(), battOk.toString())
 
             val bg = s["background"] as? Map<*, *>
             val bgMode = (bg?.get("mode") as? String) ?: "off"
@@ -605,7 +729,8 @@ class MainActivity : AppCompatActivity() {
             val bgPreview = (bg?.get("preview") as? Map<*, *>)?.get("enabled") == true
             val bgPar = (bg?.get("parallelism") as? Map<*, *>)?.get("configuredLimit") as? Int ?: 1
 
-            bgStatusText.text = "Mode: $bgMode · ready=$bgReady" + (bgReason?.let { "\nReason: $it" } ?: "")
+            bgStatusText.text = getString(R.string.bg_status_fmt, bgMode, bgReady.toString()) +
+                (bgReason?.let { getString(R.string.bg_reason_fmt, it) } ?: "")
             for (i in 0 until bgModeRadioGroup.childCount) {
                 val rb = bgModeRadioGroup.getChildAt(i) as? RadioButton ?: continue
                 if (rb.tag == bgMode) {
@@ -621,13 +746,13 @@ class MainActivity : AppCompatActivity() {
             val shEn = shell["enabled"] == true
             val shBackend = (shell["backend"] as? String) ?: "shizuku"
             val shReady = shell["ready"] == true
-            val shUid = shell["uid"]
-            val shReason = shell["reasonCode"]
+            val shUid = (shell["uid"] ?: "-").toString()
+            val shReason = shell["reasonCode"]?.toString()
             shellEnableSwitch.isChecked = shEn
             shellShizukuRadio.isChecked = shBackend != "adb"
             shellAdbRadio.isChecked = shBackend == "adb"
-            shellStatusText.text = "Shell: enabled=$shEn · backend=$shBackend · ready=$shReady · uid=$shUid" +
-                (shReason?.let { " · reason=$it" } ?: "")
+            shellStatusText.text = getString(R.string.shell_status_fmt, shEn.toString(), shBackend, shReady.toString(), shUid) +
+                (shReason?.let { getString(R.string.shell_reason_fmt, it) } ?: "")
         } finally {
             suppressUiEvents = false
         }
@@ -637,11 +762,15 @@ class MainActivity : AppCompatActivity() {
     private fun showActionLog() {
         val items = control.log.toMaps(50)
         val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-        val text = if (items.isEmpty()) "No actions recorded yet." else items.joinToString("\n\n") { e ->
+        val text = if (items.isEmpty()) getString(R.string.dialog_log_empty) else items.joinToString("\n\n") { e ->
             val t = fmt.format(Date((e["time"] as? Long) ?: 0L))
             "[$t] ${e["tool"]} (${e["decision"]}) ${e["app"] ?: ""}\n${e["summary"]}"
         }
-        AlertDialog.Builder(this).setTitle("Recent Actions (${items.size})").setMessage(text).setPositiveButton("OK", null).show()
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.dialog_log_title, items.size))
+            .setMessage(text)
+            .setPositiveButton(getString(R.string.dialog_ok), null)
+            .show()
     }
 
     private fun ensureNotificationsPermissionIfNeeded(forcePrompt: Boolean = false) {
@@ -666,7 +795,7 @@ class MainActivity : AppCompatActivity() {
     private fun copyText(labelText: String, value: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(labelText, value))
-        toast("Copied $labelText")
+        toast(getString(R.string.toast_copied_fmt, labelText))
     }
 
     private fun toast(msg: String) {
@@ -719,7 +848,7 @@ class MainActivity : AppCompatActivity() {
     private fun btn(title: String, onClick: () -> Unit): Button =
         Button(this).apply {
             text = title
-            textSize = 12f
+            textSize = 11.5f
             isAllCaps = false
             setOnClickListener { onClick() }
         }

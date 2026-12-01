@@ -14,17 +14,21 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.net.URLEncoder
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * Pure-JDK HTTP/1.1 server implementing MCP Streamable HTTP (2025-11-25) over POST/DELETE /mcp.
+ * Pure-JDK HTTP/1.1 server implementing MCP Streamable HTTP (2025-11-25) and MCP OAuth 2.1
+ * (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 DCR, PKCE S256).
  */
 class McpHttpServer(
     private val control: PhoneControl,
     private val config: McpConfig,
+    private val oauth: McpOAuthStore,
     private val onStateChanged: () -> Unit = {},
 ) {
     private data class SessionEntry(val id: String, val protocolVersion: String, val createdAt: Long)
@@ -81,7 +85,7 @@ class McpHttpServer(
             val req = readHttpRequest(input) ?: return
             client.soTimeout = 0
             route(req, output)
-        } catch (e: HttpTooLargeException) {
+        } catch (_: HttpTooLargeException) {
             runCatching { writeJson(client.getOutputStream(), 413, "Payload Too Large", """{"error":"Payload too large"}""") }
         } catch (e: HttpBadRequestException) {
             runCatching { writeJson(client.getOutputStream(), 400, "Bad Request", Json.write(mapOf("error" to (e.message ?: "Bad request")))) }
@@ -97,6 +101,12 @@ class McpHttpServer(
             return
         }
 
+        val baseUrl = config.resolveBaseUrl(
+            req.header("host"),
+            req.header("x-forwarded-proto"),
+            req.header("x-forwarded-host"),
+        )
+
         if (req.path == "/health" && req.method == "GET") {
             val body = Json.write(
                 linkedMapOf(
@@ -105,9 +115,63 @@ class McpHttpServer(
                     "enabled" to control.isEnabled(),
                     "a11yConnected" to control.a11yEnabledInSettings(),
                     "activeSessions" to sessions.size,
+                    "oauthTokens" to oauth.tokenCount(),
                 ),
             )
             writeJson(out, 200, "OK", body)
+            return
+        }
+
+        // OAuth 2.1 Discovery Endpoints (RFC 9728 & RFC 8414 / OIDC)
+        if (req.method == "GET" && (req.path == "/.well-known/oauth-protected-resource" ||
+                req.path == "/.well-known/oauth-protected-resource/mcp")
+        ) {
+            val metadata = linkedMapOf(
+                "resource" to "$baseUrl/mcp",
+                "authorization_servers" to listOf(baseUrl),
+                "bearer_methods_supported" to listOf("header"),
+                "scopes_supported" to listOf("mcp:tools"),
+            )
+            writeJson(out, 200, "OK", Json.write(metadata))
+            return
+        }
+
+        if (req.method == "GET" && (req.path == "/.well-known/oauth-authorization-server" ||
+                req.path == "/.well-known/oauth-authorization-server/mcp" ||
+                req.path == "/.well-known/openid-configuration" ||
+                req.path == "/.well-known/openid-configuration/mcp")
+        ) {
+            val metadata = linkedMapOf(
+                "issuer" to baseUrl,
+                "authorization_endpoint" to "$baseUrl/oauth/authorize",
+                "token_endpoint" to "$baseUrl/oauth/token",
+                "registration_endpoint" to "$baseUrl/oauth/register",
+                "response_types_supported" to listOf("code"),
+                "grant_types_supported" to listOf("authorization_code", "refresh_token"),
+                "token_endpoint_auth_methods_supported" to listOf("none", "client_secret_post", "client_secret_basic"),
+                "code_challenge_methods_supported" to listOf("S256"),
+                "scopes_supported" to listOf("mcp:tools"),
+                "client_id_metadata_document_supported" to true,
+            )
+            writeJson(out, 200, "OK", Json.write(metadata))
+            return
+        }
+
+        // OAuth 2.1 Dynamic Client Registration (RFC 7591)
+        if (req.path == "/oauth/register" && req.method == "POST") {
+            handleOAuthRegister(req, out)
+            return
+        }
+
+        // OAuth 2.1 Authorization Endpoint (GET form / POST consent)
+        if (req.path == "/oauth/authorize" && (req.method == "GET" || req.method == "POST")) {
+            handleOAuthAuthorize(req, out)
+            return
+        }
+
+        // OAuth 2.1 Token Endpoint
+        if (req.path == "/oauth/token" && req.method == "POST") {
+            handleOAuthToken(req, out)
             return
         }
 
@@ -135,7 +199,9 @@ class McpHttpServer(
                 "Unauthorized",
                 """{"error":"Unauthorized"}""".toByteArray(Charsets.UTF_8),
                 "application/json; charset=utf-8",
-                mapOf("WWW-Authenticate" to "Bearer"),
+                mapOf(
+                    "WWW-Authenticate" to "Bearer realm=\"phone-mcp\", resource_metadata=\"$baseUrl/.well-known/oauth-protected-resource\"",
+                ),
             )
             return
         }
@@ -262,19 +328,187 @@ class McpHttpServer(
         }
     }
 
+    private fun handleOAuthRegister(req: HttpRequest, out: OutputStream) {
+        val bodyText = req.body.toString(Charsets.UTF_8).trim()
+        val parsed = runCatching { Json.parse(bodyText) as? Map<*, *> }.getOrNull()
+        if (parsed == null) {
+            writeJson(out, 400, "Bad Request", Json.write(mapOf("error" to "invalid_client_metadata", "error_description" to "Expected JSON object")))
+            return
+        }
+        val redirects = (parsed["redirect_uris"] as? List<*>)?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
+        if (redirects.isNullOrEmpty()) {
+            writeJson(out, 400, "Bad Request", Json.write(mapOf("error" to "invalid_redirect_uri", "error_description" to "redirect_uris is required")))
+            return
+        }
+        val result = oauth.registerClient(parsed)
+        onStateChanged()
+        writeJson(out, 201, "Created", Json.write(result))
+    }
+
+    private fun handleOAuthAuthorize(req: HttpRequest, out: OutputStream) {
+        val params = if (req.method == "POST") {
+            parseFormOrQuery(req.body.toString(Charsets.UTF_8))
+        } else {
+            req.queryParams
+        }
+        val responseType = params["response_type"] ?: ""
+        val clientId = params["client_id"] ?: ""
+        val redirectUri = params["redirect_uri"] ?: ""
+        val state = params["state"]
+        val codeChallenge = params["code_challenge"] ?: ""
+        val codeChallengeMethod = params["code_challenge_method"] ?: "S256"
+        val scope = params["scope"] ?: "mcp:tools"
+        val resource = params["resource"]
+
+        if (responseType != "code" || clientId.isBlank() || redirectUri.isBlank() || codeChallenge.isBlank() ||
+            !codeChallengeMethod.equals("S256", ignoreCase = true)
+        ) {
+            writeHtml(out, 400, "Bad Request", renderErrorHtml("Invalid OAuth request parameters (response_type=code, client_id, redirect_uri, code_challenge with S256 are required)."))
+            return
+        }
+
+        val clientName = oauth.validateAuthorizeClient(clientId, redirectUri)
+        if (clientName == null) {
+            writeHtml(out, 400, "Bad Request", renderErrorHtml("Unrecognized client_id or disallowed redirect_uri."))
+            return
+        }
+
+        if (req.method == "GET") {
+            val html = renderAuthorizeHtml(
+                clientName = clientName,
+                clientId = clientId,
+                redirectUri = redirectUri,
+                state = state,
+                codeChallenge = codeChallenge,
+                codeChallengeMethod = codeChallengeMethod,
+                scope = scope,
+                resource = resource,
+                error = null,
+            )
+            writeHtml(out, 200, "OK", html)
+            return
+        }
+
+        val passcode = params["passcode"]?.trim() ?: ""
+        if (config.authEnabled && !MessageDigest.isEqual(passcode.toByteArray(Charsets.UTF_8), config.token.toByteArray(Charsets.UTF_8))) {
+            val html = renderAuthorizeHtml(
+                clientName = clientName,
+                clientId = clientId,
+                redirectUri = redirectUri,
+                state = state,
+                codeChallenge = codeChallenge,
+                codeChallengeMethod = codeChallengeMethod,
+                scope = scope,
+                resource = resource,
+                error = "Bearer Token 不正确，请在手机端 Phone MCP App 中复制 Bearer Token。",
+            )
+            writeHtml(out, 403, "Forbidden", html)
+            return
+        }
+
+        val code = oauth.issueAuthCode(clientId, redirectUri, codeChallenge, resource, scope)
+        val sep = if ('?' in redirectUri) "&" else "?"
+        val target = buildString {
+            append(redirectUri)
+            append(sep).append("code=").append(URLEncoder.encode(code, "UTF-8"))
+            if (!state.isNullOrEmpty()) {
+                append("&state=").append(URLEncoder.encode(state, "UTF-8"))
+            }
+        }
+        writeResponse(
+            out,
+            302,
+            "Found",
+            ByteArray(0),
+            null,
+            mapOf("Location" to target, "Cache-Control" to "no-store"),
+        )
+    }
+
+    private fun handleOAuthToken(req: HttpRequest, out: OutputStream) {
+        val contentType = req.header("content-type").orEmpty().lowercase()
+        val bodyText = req.body.toString(Charsets.UTF_8)
+        val params = LinkedHashMap<String, String>()
+        if (contentType.contains("application/json")) {
+            val parsed = runCatching { Json.parse(bodyText) as? Map<*, *> }.getOrNull()
+            parsed?.forEach { (k, v) -> if (k is String && v != null) params[k] = v.toString() }
+        } else {
+            params.putAll(parseFormOrQuery(bodyText))
+        }
+
+        val basicCreds = parseBasicAuth(req.header("authorization"))
+        val clientId = params["client_id"] ?: basicCreds?.first
+        val clientSecret = params["client_secret"] ?: basicCreds?.second
+        val grantType = params["grant_type"] ?: ""
+
+        val result = when (grantType) {
+            "authorization_code" -> {
+                val code = params["code"] ?: ""
+                oauth.exchangeCode(
+                    code = code,
+                    clientId = clientId,
+                    redirectUri = params["redirect_uri"],
+                    codeVerifier = params["code_verifier"],
+                    clientSecret = clientSecret,
+                    resource = params["resource"],
+                )
+            }
+            "refresh_token" -> {
+                val rt = params["refresh_token"] ?: ""
+                oauth.refreshAccessToken(rt, clientId, clientSecret)
+            }
+            else -> McpOAuthStore.TokenResult.Err("unsupported_grant_type", "Unsupported grant_type")
+        }
+
+        when (result) {
+            is McpOAuthStore.TokenResult.Ok -> {
+                onStateChanged()
+                writeResponse(
+                    out,
+                    200,
+                    "OK",
+                    Json.write(result.payload).toByteArray(Charsets.UTF_8),
+                    "application/json; charset=utf-8",
+                    mapOf("Pragma" to "no-cache"),
+                )
+            }
+            is McpOAuthStore.TokenResult.Err -> {
+                val status = if (result.error == "invalid_client") 401 else 400
+                val reason = if (status == 401) "Unauthorized" else "Bad Request"
+                writeJson(out, status, reason, Json.write(mapOf("error" to result.error, "error_description" to result.description)))
+            }
+        }
+    }
+
+    private fun parseBasicAuth(header: String?): Pair<String, String>? {
+        if (header == null || !header.startsWith("Basic ", ignoreCase = true)) return null
+        val encoded = header.substring(6).trim()
+        val decoded = runCatching { String(Base64.getDecoder().decode(encoded), Charsets.UTF_8) }.getOrNull() ?: return null
+        val colon = decoded.indexOf(':')
+        if (colon < 0) return null
+        return decoded.substring(0, colon) to decoded.substring(colon + 1)
+    }
+
     private fun authorized(req: HttpRequest): Boolean {
         if (!config.authEnabled) return true
         val expected = config.token.toByteArray(Charsets.UTF_8)
         val auth = req.header("authorization")
-        val candidate = when {
-            auth != null && auth.startsWith("Bearer ", ignoreCase = true) -> auth.substring(7).trim()
-            else -> req.queryParams["token"]
-        } ?: return false
-        return MessageDigest.isEqual(candidate.toByteArray(Charsets.UTF_8), expected)
+        if (auth != null && auth.startsWith("Bearer ", ignoreCase = true)) {
+            val bearer = auth.substring(7).trim()
+            if (MessageDigest.isEqual(bearer.toByteArray(Charsets.UTF_8), expected)) return true
+            if (oauth.isValidAccessToken(bearer)) return true
+            return false
+        }
+        val queryToken = req.queryParams["token"] ?: return false
+        return MessageDigest.isEqual(queryToken.toByteArray(Charsets.UTF_8), expected)
     }
 
     private fun writeJson(out: OutputStream, status: Int, reason: String, json: String) {
         writeResponse(out, status, reason, json.toByteArray(Charsets.UTF_8), "application/json; charset=utf-8", emptyMap())
+    }
+
+    private fun writeHtml(out: OutputStream, status: Int, reason: String, html: String) {
+        writeResponse(out, status, reason, html.toByteArray(Charsets.UTF_8), "text/html; charset=utf-8", emptyMap())
     }
 
     private fun writeResponse(
@@ -290,7 +524,7 @@ class McpHttpServer(
         sb.append("Connection: close\r\n")
         sb.append("Cache-Control: no-store\r\n")
         sb.append("Access-Control-Allow-Origin: *\r\n")
-        sb.append("Access-Control-Allow-Methods: POST, DELETE, OPTIONS\r\n")
+        sb.append("Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n")
         sb.append("Access-Control-Allow-Headers: Content-Type, Authorization, Accept, Mcp-Session-Id, MCP-Protocol-Version\r\n")
         sb.append("Access-Control-Expose-Headers: Mcp-Session-Id, MCP-Protocol-Version\r\n")
         if (contentType != null) sb.append("Content-Type: ").append(contentType).append("\r\n")
@@ -302,6 +536,81 @@ class McpHttpServer(
         out.write(sb.toString().toByteArray(Charsets.US_ASCII))
         if (body.isNotEmpty()) out.write(body)
         out.flush()
+    }
+
+    private fun renderErrorHtml(message: String): String = """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phone MCP OAuth</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;background:#f5f7fb;color:#182032;padding:24px;}
+.card{max-width:460px;margin:40px auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 6px 24px rgba(0,0,0,.08);}
+.err{color:#b91c1c;background:#fee2e2;padding:12px;border-radius:8px;font-size:14px;}</style></head>
+<body><div class="card"><h2>Phone MCP OAuth</h2><div class="err">${escHtml(message)}</div></div></body></html>"""
+
+    private fun renderAuthorizeHtml(
+        clientName: String,
+        clientId: String,
+        redirectUri: String,
+        state: String?,
+        codeChallenge: String,
+        codeChallengeMethod: String,
+        scope: String,
+        resource: String?,
+        error: String?,
+    ): String {
+        val errBlock = if (error != null) """<div class="err">${escHtml(error)}</div>""" else ""
+        val tokenPrompt = if (config.authEnabled) {
+            """<label for="passcode">Phone MCP Bearer Token (在手机 App 首页复制):</label>
+               <input id="passcode" name="passcode" type="password" required placeholder="输入 32 位 Bearer Token" autofocus />"""
+        } else {
+            """<input type="hidden" name="passcode" value="" />
+               <p class="note">当前已关闭 Token 验证，点击下方按钮即可直接授权。</p>"""
+        }
+        return """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>授权接入 Phone MCP</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;background:#f5f7fb;color:#182032;margin:0;padding:20px;}
+.card{max-width:460px;margin:28px auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 8px 28px rgba(24,32,50,.09);}
+h2{margin:0 0 8px;font-size:20px;}
+p{margin:6px 0 14px;color:#4f5b73;font-size:14px;line-height:1.5;}
+.meta{background:#f1f5fb;border-radius:10px;padding:12px;font-size:12px;color:#334155;word-break:break-all;margin-bottom:16px;}
+.err{color:#b91c1c;background:#fee2e2;padding:10px 12px;border-radius:8px;font-size:13px;margin-bottom:14px;}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;}
+input[type=password]{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;margin-bottom:16px;}
+button{width:100%;padding:12px;border:0;border-radius:10px;background:#2f5597;color:#fff;font-size:15px;font-weight:600;cursor:pointer;}
+.note{font-size:13px;color:#475569;}
+</style></head>
+<body><div class="card">
+<h2>授权接入 Android Phone MCP</h2>
+<p>应用 <strong>${escHtml(clientName)}</strong> 请求获取你手机的远程操控权限（工具范围：<code>${escHtml(scope)}</code>）。</p>
+<div class="meta"><div><strong>Client ID:</strong> ${escHtml(clientId)}</div><div><strong>Redirect:</strong> ${escHtml(redirectUri)}</div></div>
+$errBlock
+<form method="POST" action="/oauth/authorize">
+<input type="hidden" name="response_type" value="code" />
+<input type="hidden" name="client_id" value="${escHtml(clientId)}" />
+<input type="hidden" name="redirect_uri" value="${escHtml(redirectUri)}" />
+<input type="hidden" name="code_challenge" value="${escHtml(codeChallenge)}" />
+<input type="hidden" name="code_challenge_method" value="${escHtml(codeChallengeMethod)}" />
+<input type="hidden" name="scope" value="${escHtml(scope)}" />
+${if (state != null) """<input type="hidden" name="state" value="${escHtml(state)}" />""" else ""}
+${if (resource != null) """<input type="hidden" name="resource" value="${escHtml(resource)}" />""" else ""}
+$tokenPrompt
+<button type="submit">授权并继续 / Authorize</button>
+</form>
+</div></body></html>"""
+    }
+
+    private fun escHtml(s: String): String = buildString(s.length) {
+        for (c in s) {
+            when (c) {
+                '&' -> append("&amp;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                '"' -> append("&quot;")
+                '\'' -> append("&#39;")
+                else -> append(c)
+            }
+        }
     }
 
     private data class HttpRequest(
@@ -326,7 +635,7 @@ class McpHttpServer(
         val rawTarget = parts[1]
         val qIdx = rawTarget.indexOf('?')
         val path = if (qIdx >= 0) rawTarget.substring(0, qIdx) else rawTarget
-        val queryParams = if (qIdx >= 0) parseQuery(rawTarget.substring(qIdx + 1)) else emptyMap()
+        val queryParams = if (qIdx >= 0) parseFormOrQuery(rawTarget.substring(qIdx + 1)) else emptyMap()
 
         val headers = LinkedHashMap<String, String>()
         var headerBytes = 0
@@ -404,7 +713,7 @@ class McpHttpServer(
         }
     }
 
-    private fun parseQuery(q: String): Map<String, String> {
+    private fun parseFormOrQuery(q: String): Map<String, String> {
         if (q.isEmpty()) return emptyMap()
         val map = LinkedHashMap<String, String>()
         for (pair in q.split('&')) {
