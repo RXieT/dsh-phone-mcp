@@ -22,8 +22,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * Pure-JDK HTTP/1.1 server implementing MCP Streamable HTTP (2025-11-25) and MCP OAuth 2.1
- * (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 DCR, PKCE S256).
+ * Pure-JDK HTTP/1.1 server implementing MCP Streamable HTTP (2025-11-25) and MCP OAuth 2.0/2.1
+ * (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 DCR, optional PKCE S256/plain).
  */
 class McpHttpServer(
     private val control: PhoneControl,
@@ -32,6 +32,14 @@ class McpHttpServer(
     private val onStateChanged: () -> Unit = {},
 ) {
     private data class SessionEntry(val id: String, val protocolVersion: String, val createdAt: Long)
+
+    data class HttpLogEntry(
+        val timeMs: Long,
+        val method: String,
+        val path: String,
+        val status: Int,
+        val note: String,
+    )
 
     @Volatile private var running = false
     private var socket: ServerSocket? = null
@@ -130,8 +138,9 @@ class McpHttpServer(
                 "resource" to "$baseUrl/mcp",
                 "authorization_servers" to listOf(baseUrl),
                 "bearer_methods_supported" to listOf("header"),
-                "scopes_supported" to listOf("mcp:tools"),
+                "scopes_supported" to listOf("mcp:tools", "offline_access"),
             )
+            recordLog(req.method, req.path, 200, "PRM base=$baseUrl")
             writeJson(out, 200, "OK", Json.write(metadata))
             return
         }
@@ -149,10 +158,11 @@ class McpHttpServer(
                 "response_types_supported" to listOf("code"),
                 "grant_types_supported" to listOf("authorization_code", "refresh_token"),
                 "token_endpoint_auth_methods_supported" to listOf("none", "client_secret_post", "client_secret_basic"),
-                "code_challenge_methods_supported" to listOf("S256"),
-                "scopes_supported" to listOf("mcp:tools"),
+                "code_challenge_methods_supported" to listOf("S256", "plain"),
+                "scopes_supported" to listOf("mcp:tools", "offline_access"),
                 "client_id_metadata_document_supported" to true,
             )
+            recordLog(req.method, req.path, 200, "AS issuer=$baseUrl")
             writeJson(out, 200, "OK", Json.write(metadata))
             return
         }
@@ -176,11 +186,13 @@ class McpHttpServer(
         }
 
         if (req.path != "/mcp") {
+            recordLog(req.method, req.path, 404, "not found")
             writeJson(out, 404, "Not Found", """{"error":"Not found"}""")
             return
         }
 
         if (req.method == "GET") {
+            recordLog(req.method, req.path, 405, "SSE probe -> 405")
             writeResponse(
                 out,
                 405,
@@ -193,6 +205,7 @@ class McpHttpServer(
         }
 
         if (!authorized(req)) {
+            recordLog(req.method, req.path, 401, "unauthorized -> PRM")
             writeResponse(
                 out,
                 401,
@@ -209,16 +222,19 @@ class McpHttpServer(
         if (req.method == "DELETE") {
             val sid = req.header("mcp-session-id")
             if (sid.isNullOrBlank() || sessions.remove(sid) == null) {
+                recordLog(req.method, req.path, 404, "unknown session")
                 writeJson(out, 404, "Not Found", """{"error":"Session not found"}""")
                 return
             }
             control.endMcpSession(sid)
             onStateChanged()
+            recordLog(req.method, req.path, 200, "session closed")
             writeJson(out, 200, "OK", """{"ok":true}""")
             return
         }
 
         if (req.method != "POST") {
+            recordLog(req.method, req.path, 405, "method not allowed")
             writeResponse(
                 out,
                 405,
@@ -232,6 +248,7 @@ class McpHttpServer(
 
         val bodyText = req.body.toString(Charsets.UTF_8).trim()
         if (bodyText.isEmpty()) {
+            recordLog(req.method, req.path, 400, "empty body")
             writeJson(out, 400, "Bad Request", McpServer.error(null, McpServer.INVALID_REQUEST, "Empty body"))
             return
         }
@@ -239,6 +256,7 @@ class McpHttpServer(
         val parsed = try {
             Json.parse(bodyText)
         } catch (_: Exception) {
+            recordLog(req.method, req.path, 400, "json parse error")
             writeJson(out, 400, "Bad Request", McpServer.error(null, McpServer.PARSE_ERROR, "Parse error"))
             return
         }
@@ -247,17 +265,20 @@ class McpHttpServer(
             is Map<*, *> -> listOf(parsed)
             is List<*> -> parsed
             else -> {
+                recordLog(req.method, req.path, 400, "invalid jsonrpc")
                 writeJson(out, 400, "Bad Request", McpServer.error(null, McpServer.INVALID_REQUEST, "Invalid Request"))
                 return
             }
         }
         if (items.isEmpty()) {
+            recordLog(req.method, req.path, 400, "empty batch")
             writeJson(out, 400, "Bad Request", McpServer.error(null, McpServer.INVALID_REQUEST, "Empty batch"))
             return
         }
 
         val incomingSid = req.header("mcp-session-id")?.takeIf { it.isNotBlank() }
-        val isInit = items.size == 1 && (items[0] as? Map<*, *>)?.get("method") == "initialize"
+        val firstMethod = (items[0] as? Map<*, *>)?.get("method")?.toString() ?: "batch"
+        val isInit = items.size == 1 && firstMethod == "initialize"
 
         val sessionId: String?
         val extraHeaders = LinkedHashMap<String, String>()
@@ -274,6 +295,7 @@ class McpHttpServer(
         } else if (incomingSid != null) {
             val entry = sessions[incomingSid]
             if (entry == null) {
+                recordLog(req.method, req.path, 404, "stale sid for $firstMethod")
                 writeJson(
                     out,
                     404,
@@ -313,6 +335,7 @@ class McpHttpServer(
         }
 
         if (replies.isEmpty()) {
+            recordLog(req.method, req.path, 202, firstMethod)
             writeResponse(out, 202, "Accepted", ByteArray(0), null, extraHeaders)
             return
         }
@@ -320,6 +343,7 @@ class McpHttpServer(
         val payload = if (parsed is List<*>) "[${replies.joinToString(",")}]" else replies[0]
         val accept = req.header("accept").orEmpty().lowercase()
         val prefersSseOnly = accept.contains("text/event-stream") && !accept.contains("application/json") && !accept.contains("*/*")
+        recordLog(req.method, req.path, 200, firstMethod)
         if (prefersSseOnly) {
             val sse = "event: message\ndata: $payload\n\n".toByteArray(Charsets.UTF_8)
             writeResponse(out, 200, "OK", sse, "text/event-stream; charset=utf-8", extraHeaders)
@@ -332,16 +356,13 @@ class McpHttpServer(
         val bodyText = req.body.toString(Charsets.UTF_8).trim()
         val parsed = runCatching { Json.parse(bodyText) as? Map<*, *> }.getOrNull()
         if (parsed == null) {
+            recordLog(req.method, req.path, 400, "invalid_client_metadata")
             writeJson(out, 400, "Bad Request", Json.write(mapOf("error" to "invalid_client_metadata", "error_description" to "Expected JSON object")))
-            return
-        }
-        val redirects = (parsed["redirect_uris"] as? List<*>)?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
-        if (redirects.isNullOrEmpty()) {
-            writeJson(out, 400, "Bad Request", Json.write(mapOf("error" to "invalid_redirect_uri", "error_description" to "redirect_uris is required")))
             return
         }
         val result = oauth.registerClient(parsed)
         onStateChanged()
+        recordLog(req.method, req.path, 201, "client=${result["client_id"]} auth=${result["token_endpoint_auth_method"]}")
         writeJson(out, 201, "Created", Json.write(result))
     }
 
@@ -355,25 +376,34 @@ class McpHttpServer(
         val clientId = params["client_id"] ?: ""
         val redirectUri = params["redirect_uri"] ?: ""
         val state = params["state"]
-        val codeChallenge = params["code_challenge"] ?: ""
-        val codeChallengeMethod = params["code_challenge_method"] ?: "S256"
+        val codeChallenge = params["code_challenge"]?.trim()?.takeIf { it.isNotEmpty() }
+        val codeChallengeMethod = params["code_challenge_method"]?.trim()?.takeIf { it.isNotEmpty() }
         val scope = params["scope"] ?: "mcp:tools"
         val resource = params["resource"]
 
-        if (responseType != "code" || clientId.isBlank() || redirectUri.isBlank() || codeChallenge.isBlank() ||
-            !codeChallengeMethod.equals("S256", ignoreCase = true)
+        if (responseType != "code" || clientId.isBlank() || redirectUri.isBlank()) {
+            recordLog(req.method, req.path, 400, "missing response_type/client_id/redirect_uri")
+            writeHtml(out, 400, "Bad Request", renderErrorHtml("Invalid OAuth request parameters (response_type=code, client_id, redirect_uri are required)."))
+            return
+        }
+        if (codeChallenge != null && codeChallengeMethod != null &&
+            !codeChallengeMethod.equals("S256", ignoreCase = true) &&
+            !codeChallengeMethod.equals("plain", ignoreCase = true)
         ) {
-            writeHtml(out, 400, "Bad Request", renderErrorHtml("Invalid OAuth request parameters (response_type=code, client_id, redirect_uri, code_challenge with S256 are required)."))
+            recordLog(req.method, req.path, 400, "unsupported code_challenge_method=$codeChallengeMethod")
+            writeHtml(out, 400, "Bad Request", renderErrorHtml("Unsupported code_challenge_method."))
             return
         }
 
         val clientName = oauth.validateAuthorizeClient(clientId, redirectUri)
         if (clientName == null) {
+            recordLog(req.method, req.path, 400, "bad client/redirect client=${clientId.take(24)}")
             writeHtml(out, 400, "Bad Request", renderErrorHtml("Unrecognized client_id or disallowed redirect_uri."))
             return
         }
 
         if (req.method == "GET") {
+            recordLog(req.method, req.path, 200, "form client=${clientId.take(20)} pkce=${codeChallenge != null}")
             val html = renderAuthorizeHtml(
                 clientName = clientName,
                 clientId = clientId,
@@ -391,6 +421,7 @@ class McpHttpServer(
 
         val passcode = params["passcode"]?.trim() ?: ""
         if (config.authEnabled && !MessageDigest.isEqual(passcode.toByteArray(Charsets.UTF_8), config.token.toByteArray(Charsets.UTF_8))) {
+            recordLog(req.method, req.path, 403, "bad passcode client=${clientId.take(20)}")
             val html = renderAuthorizeHtml(
                 clientName = clientName,
                 clientId = clientId,
@@ -406,7 +437,7 @@ class McpHttpServer(
             return
         }
 
-        val code = oauth.issueAuthCode(clientId, redirectUri, codeChallenge, resource, scope)
+        val code = oauth.issueAuthCode(clientId, redirectUri, codeChallenge, codeChallengeMethod, resource, scope)
         val sep = if ('?' in redirectUri) "&" else "?"
         val target = buildString {
             append(redirectUri)
@@ -415,6 +446,7 @@ class McpHttpServer(
                 append("&state=").append(URLEncoder.encode(state, "UTF-8"))
             }
         }
+        recordLog(req.method, req.path, 302, "code issued client=${clientId.take(20)}")
         writeResponse(
             out,
             302,
@@ -440,6 +472,7 @@ class McpHttpServer(
         val clientId = params["client_id"] ?: basicCreds?.first
         val clientSecret = params["client_secret"] ?: basicCreds?.second
         val grantType = params["grant_type"] ?: ""
+        val staticSecret = if (config.authEnabled) config.token else null
 
         val result = when (grantType) {
             "authorization_code" -> {
@@ -451,11 +484,12 @@ class McpHttpServer(
                     codeVerifier = params["code_verifier"],
                     clientSecret = clientSecret,
                     resource = params["resource"],
+                    staticSecret = staticSecret,
                 )
             }
             "refresh_token" -> {
                 val rt = params["refresh_token"] ?: ""
-                oauth.refreshAccessToken(rt, clientId, clientSecret)
+                oauth.refreshAccessToken(rt, clientId, clientSecret, staticSecret)
             }
             else -> McpOAuthStore.TokenResult.Err("unsupported_grant_type", "Unsupported grant_type")
         }
@@ -463,6 +497,7 @@ class McpHttpServer(
         when (result) {
             is McpOAuthStore.TokenResult.Ok -> {
                 onStateChanged()
+                recordLog(req.method, req.path, 200, "grant=$grantType client=${clientId?.take(20)}")
                 writeResponse(
                     out,
                     200,
@@ -475,6 +510,7 @@ class McpHttpServer(
             is McpOAuthStore.TokenResult.Err -> {
                 val status = if (result.error == "invalid_client") 401 else 400
                 val reason = if (status == 401) "Unauthorized" else "Bad Request"
+                recordLog(req.method, req.path, status, "grant=$grantType err=${result.error}: ${result.description}")
                 writeJson(out, status, reason, Json.write(mapOf("error" to result.error, "error_description" to result.description)))
             }
         }
@@ -486,7 +522,11 @@ class McpHttpServer(
         val decoded = runCatching { String(Base64.getDecoder().decode(encoded), Charsets.UTF_8) }.getOrNull() ?: return null
         val colon = decoded.indexOf(':')
         if (colon < 0) return null
-        return decoded.substring(0, colon) to decoded.substring(colon + 1)
+        val rawId = decoded.substring(0, colon)
+        val rawSecret = decoded.substring(colon + 1)
+        val id = runCatching { URLDecoder.decode(rawId, "UTF-8") }.getOrDefault(rawId)
+        val secret = runCatching { URLDecoder.decode(rawSecret, "UTF-8") }.getOrDefault(rawSecret)
+        return id to secret
     }
 
     private fun authorized(req: HttpRequest): Boolean {
@@ -551,8 +591,8 @@ class McpHttpServer(
         clientId: String,
         redirectUri: String,
         state: String?,
-        codeChallenge: String,
-        codeChallengeMethod: String,
+        codeChallenge: String?,
+        codeChallengeMethod: String?,
         scope: String,
         resource: String?,
         error: String?,
@@ -589,8 +629,8 @@ $errBlock
 <input type="hidden" name="response_type" value="code" />
 <input type="hidden" name="client_id" value="${escHtml(clientId)}" />
 <input type="hidden" name="redirect_uri" value="${escHtml(redirectUri)}" />
-<input type="hidden" name="code_challenge" value="${escHtml(codeChallenge)}" />
-<input type="hidden" name="code_challenge_method" value="${escHtml(codeChallengeMethod)}" />
+${if (codeChallenge != null) """<input type="hidden" name="code_challenge" value="${escHtml(codeChallenge)}" />""" else ""}
+${if (codeChallengeMethod != null) """<input type="hidden" name="code_challenge_method" value="${escHtml(codeChallengeMethod)}" />""" else ""}
 <input type="hidden" name="scope" value="${escHtml(scope)}" />
 ${if (state != null) """<input type="hidden" name="state" value="${escHtml(state)}" />""" else ""}
 ${if (resource != null) """<input type="hidden" name="resource" value="${escHtml(resource)}" />""" else ""}
@@ -731,5 +771,16 @@ $tokenPrompt
     companion object {
         private const val TAG = "PhoneMcpHttp"
         private const val MAX_BODY_BYTES = 16 * 1024 * 1024
+        private val logLock = Any()
+        private val logs = ArrayDeque<HttpLogEntry>()
+
+        private fun recordLog(method: String, path: String, status: Int, note: String) {
+            synchronized(logLock) {
+                logs.addLast(HttpLogEntry(System.currentTimeMillis(), method, path, status, note))
+                while (logs.size > 40) logs.removeFirst()
+            }
+        }
+
+        fun recentLogs(): List<HttpLogEntry> = synchronized(logLock) { logs.reversed().toList() }
     }
 }

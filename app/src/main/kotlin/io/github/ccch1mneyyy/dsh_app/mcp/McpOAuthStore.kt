@@ -26,7 +26,8 @@ class McpOAuthStore private constructor(context: Context) {
         val code: String,
         val clientId: String,
         val redirectUri: String,
-        val codeChallenge: String,
+        val codeChallenge: String?,
+        val codeChallengeMethod: String?,
         val resource: String?,
         val scope: String,
         val expiresAt: Long,
@@ -54,10 +55,12 @@ class McpOAuthStore private constructor(context: Context) {
         val rawRedirects = (body["redirect_uris"] as? List<*>)
             ?.mapNotNull { (it as? String)?.trim()?.takeIf { uri -> uri.isNotEmpty() } }
             ?: emptyList()
+        // RFC 7591 Section 2 defaults token_endpoint_auth_method to "client_secret_basic".
         val authMethod = (body["token_endpoint_auth_method"] as? String)?.trim()
             ?.takeIf { it in setOf("none", "client_secret_post", "client_secret_basic") }
-            ?: "none"
+            ?: "client_secret_basic"
         val clientName = (body["client_name"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: "MCP Client"
+        val scope = (body["scope"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: "mcp:tools offline_access"
         val clientId = "mcp_${randomHex(16)}"
         val clientSecret = if (authMethod == "none") null else randomHex(24)
         val issuedAt = System.currentTimeMillis() / 1000L
@@ -80,6 +83,7 @@ class McpOAuthStore private constructor(context: Context) {
             "grant_types" to listOf("authorization_code", "refresh_token"),
             "response_types" to listOf("code"),
             "token_endpoint_auth_method" to authMethod,
+            "scope" to scope,
         ).apply {
             if (clientSecret != null) {
                 put("client_secret", clientSecret)
@@ -90,6 +94,7 @@ class McpOAuthStore private constructor(context: Context) {
 
     fun validateAuthorizeClient(clientId: String, redirectUri: String): String? {
         if (!isValidRedirectUri(redirectUri)) return null
+        if (clientId == STATIC_CLIENT_ID) return "Phone MCP Static Client"
         val registered = synchronized(lock) { clients[clientId] }
         if (registered != null) {
             if (registered.redirectUris.isNotEmpty() && redirectUri !in registered.redirectUris) {
@@ -107,7 +112,8 @@ class McpOAuthStore private constructor(context: Context) {
     fun issueAuthCode(
         clientId: String,
         redirectUri: String,
-        codeChallenge: String,
+        codeChallenge: String?,
+        codeChallengeMethod: String?,
         resource: String?,
         scope: String?,
     ): String {
@@ -118,7 +124,8 @@ class McpOAuthStore private constructor(context: Context) {
             code = code,
             clientId = clientId,
             redirectUri = redirectUri,
-            codeChallenge = codeChallenge,
+            codeChallenge = codeChallenge?.trim()?.takeIf { it.isNotEmpty() },
+            codeChallengeMethod = codeChallengeMethod?.trim()?.takeIf { it.isNotEmpty() },
             resource = resource?.takeIf { it.isNotBlank() },
             scope = cleanScope,
             expiresAt = now + AUTH_CODE_TTL_MS,
@@ -137,6 +144,7 @@ class McpOAuthStore private constructor(context: Context) {
         codeVerifier: String?,
         clientSecret: String?,
         resource: String?,
+        staticSecret: String?,
     ): TokenResult {
         val now = System.currentTimeMillis()
         val record = synchronized(lock) {
@@ -153,15 +161,32 @@ class McpOAuthStore private constructor(context: Context) {
         if (redirectUri != null && redirectUri != record.redirectUri) {
             return TokenResult.Err("invalid_grant", "redirect_uri mismatch")
         }
-        val registered = synchronized(lock) { clients[record.clientId] }
-        if (registered?.clientSecret != null) {
-            if (clientSecret == null || !constTimeEquals(clientSecret, registered.clientSecret)) {
+
+        val expectedSecret = when {
+            record.clientId == STATIC_CLIENT_ID -> staticSecret?.takeIf { it.isNotEmpty() }
+            else -> synchronized(lock) { clients[record.clientId]?.clientSecret }
+        }
+        if (expectedSecret != null) {
+            if (clientSecret == null || !constTimeEquals(clientSecret, expectedSecret)) {
                 return TokenResult.Err("invalid_client", "Invalid client_secret")
             }
         }
-        if (codeVerifier.isNullOrBlank() || !verifyPkceS256(codeVerifier, record.codeChallenge)) {
-            return TokenResult.Err("invalid_grant", "Invalid PKCE code_verifier")
+
+        if (record.codeChallenge != null) {
+            if (codeVerifier.isNullOrBlank()) {
+                return TokenResult.Err("invalid_grant", "Missing PKCE code_verifier")
+            }
+            val method = record.codeChallengeMethod ?: "S256"
+            val pkceOk = when {
+                method.equals("S256", ignoreCase = true) -> verifyPkceS256(codeVerifier, record.codeChallenge)
+                method.equals("plain", ignoreCase = true) -> constTimeEquals(codeVerifier, record.codeChallenge)
+                else -> false
+            }
+            if (!pkceOk) {
+                return TokenResult.Err("invalid_grant", "Invalid PKCE code_verifier")
+            }
         }
+
         val effectiveResource = resource?.takeIf { it.isNotBlank() } ?: record.resource
         return issueTokens(record.clientId, record.scope, effectiveResource)
     }
@@ -170,15 +195,19 @@ class McpOAuthStore private constructor(context: Context) {
         refreshToken: String,
         clientId: String?,
         clientSecret: String?,
+        staticSecret: String?,
     ): TokenResult {
         val now = System.currentTimeMillis()
         val old = synchronized(lock) {
             pruneExpiredTokensLocked(now)
             val found = tokens.values.firstOrNull { constTimeEquals(it.refreshToken, refreshToken) } ?: return@synchronized null
             if (clientId != null && clientId != found.clientId) return@synchronized null
-            val registered = clients[found.clientId]
-            if (registered?.clientSecret != null) {
-                if (clientSecret == null || !constTimeEquals(clientSecret, registered.clientSecret)) {
+            val expectedSecret = when {
+                found.clientId == STATIC_CLIENT_ID -> staticSecret?.takeIf { it.isNotEmpty() }
+                else -> clients[found.clientId]?.clientSecret
+            }
+            if (expectedSecret != null) {
+                if (clientSecret == null || !constTimeEquals(clientSecret, expectedSecret)) {
                     return@synchronized TokenRecord("", "", "__bad_secret__", "", null, 0L)
                 }
             }
@@ -331,6 +360,7 @@ class McpOAuthStore private constructor(context: Context) {
     }
 
     companion object {
+        const val STATIC_CLIENT_ID = "phone-mcp"
         private const val PREFS = "phone_mcp_oauth"
         private const val K_STATE = "state_v1"
         private const val AUTH_CODE_TTL_MS = 5 * 60_000L

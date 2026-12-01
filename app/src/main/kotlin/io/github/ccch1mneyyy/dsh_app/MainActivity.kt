@@ -33,6 +33,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
 import io.github.ccch1mneyyy.dsh_app.mcp.McpConfig
 import io.github.ccch1mneyyy.dsh_app.mcp.McpForegroundService
+import io.github.ccch1mneyyy.dsh_app.mcp.McpHttpServer
 import io.github.ccch1mneyyy.dsh_app.mcp.McpOAuthStore
 import io.github.ccch1mneyyy.dsh_app.phone.ConfirmMode
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneControl
@@ -301,6 +302,7 @@ class MainActivity : AppCompatActivity() {
                 toast(getString(R.string.toast_oauth_revoked))
             },
         ))
+        mcpCard.addView(btn(getString(R.string.btn_http_log)) { showHttpLog() })
 
         // 2. Phone Control & Permissions Card
         val ctrlCard = addCard(root, getString(R.string.card_ctrl_title))
@@ -757,6 +759,20 @@ class MainActivity : AppCompatActivity() {
             suppressUiEvents = false
         }
         renderPolicyControls()
+    }
+
+    private fun showHttpLog() {
+        val items = McpHttpServer.recentLogs()
+        val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        val text = if (items.isEmpty()) getString(R.string.dialog_http_log_empty) else items.joinToString("\n") { e ->
+            val t = fmt.format(Date(e.timeMs))
+            "[$t] ${e.status} ${e.method} ${e.path}\n  ${e.note}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.dialog_http_log_title, items.size))
+            .setMessage(text)
+            .setPositiveButton(getString(R.string.dialog_ok), null)
+            .show()
     }
 
     private fun showActionLog() {

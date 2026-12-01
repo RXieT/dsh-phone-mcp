@@ -20,7 +20,7 @@
     <string name="mcp_status_error">状态：出错 (%1$s)</string>
     <string name="mcp_status_stopped">状态：已停止</string>
     <string name="mcp_endpoint_fmt">接入地址：%1$s (监听=%2$s:%3$d)</string>
-    <string name="mcp_oauth_status_fmt">OAuth 2.1：已注册客户端=%1$d · 有效令牌=%2$d</string>
+    <string name="mcp_oauth_status_fmt">OAuth 2.1：已注册客户端=%1$d · 有效令牌=%2$d · 静态 client_id=phone-mcp</string>
     <string name="btn_start_server">启动 MCP 服务</string>
     <string name="btn_stop_server">停止 MCP 服务</string>
     <string name="label_bind_addr">监听地址</string>
@@ -38,6 +38,9 @@
     <string name="btn_copy_url">复制 MCP 地址</string>
     <string name="btn_copy_json">复制 JSON 配置</string>
     <string name="btn_revoke_oauth">注销 OAuth</string>
+    <string name="btn_http_log">HTTP / OAuth 日志</string>
+    <string name="dialog_http_log_title">HTTP / OAuth 请求日志 (%1$d)</string>
+    <string name="dialog_http_log_empty">暂无 HTTP 或 OAuth 请求记录。</string>
     <string name="toast_mcp_saved">MCP 配置已保存</string>
     <string name="toast_token_regen">Token 已重新生成</string>
     <string name="toast_oauth_revoked">已注销所有 OAuth 客户端与令牌</string>

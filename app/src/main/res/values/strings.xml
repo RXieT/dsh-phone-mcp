@@ -20,7 +20,7 @@
     <string name="mcp_status_error">Status: ERROR (%1$s)</string>
     <string name="mcp_status_stopped">Status: STOPPED</string>
     <string name="mcp_endpoint_fmt">Endpoint: %1$s (bind=%2$s:%3$d)</string>
-    <string name="mcp_oauth_status_fmt">OAuth 2.1: clients=%1$d · active tokens=%2$d</string>
+    <string name="mcp_oauth_status_fmt">OAuth 2.1: clients=%1$d · active tokens=%2$d · static client_id=phone-mcp</string>
     <string name="btn_start_server">Start MCP Server</string>
     <string name="btn_stop_server">Stop MCP Server</string>
     <string name="label_bind_addr">Bind Address</string>
@@ -38,6 +38,9 @@
     <string name="btn_copy_url">Copy MCP URL</string>
     <string name="btn_copy_json">Copy JSON</string>
     <string name="btn_revoke_oauth">Revoke OAuth</string>
+    <string name="btn_http_log">HTTP / OAuth Log</string>
+    <string name="dialog_http_log_title">HTTP / OAuth Log (%1$d)</string>
+    <string name="dialog_http_log_empty">No HTTP or OAuth requests recorded yet.</string>
     <string name="toast_mcp_saved">MCP settings saved</string>
     <string name="toast_token_regen">Token regenerated</string>
     <string name="toast_oauth_revoked">All OAuth clients &amp; tokens revoked</string>
