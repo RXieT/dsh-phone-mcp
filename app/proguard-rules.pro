@@ -7,6 +7,7 @@
 
 # Independent Shizuku service and self-ADB/app_process command entry points.
 -keep class io.github.ccch1mneyyy.dsh_app.phone.shell.** { *; }
+-keep class io.github.ccch1mneyyy.dsh_app.diagnostics.** { *; }
 
 # Bouncy Castle & Conscrypt / libadb-android reflective lookups.
 -dontwarn org.bouncycastle.**
