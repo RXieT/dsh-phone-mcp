@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Phone MCP</string>
+    <string name="mcp_channel_name">Phone MCP Server</string>
+    <string name="mcp_channel_desc">Keeps the Streamable HTTP MCP server alive in the background</string>
+    <string name="mcp_notif_title">Phone MCP is running</string>
+    <string name="mcp_notif_stop_task">Stop Task</string>
+    <string name="mcp_notif_stop_server">Stop Server</string>
+</resources>

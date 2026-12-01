@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Phone MCP</string>
+    <string name="mcp_channel_name">Phone MCP 服务</string>
+    <string name="mcp_channel_desc">在后台保持 Streamable HTTP MCP 服务运行</string>
+    <string name="mcp_notif_title">Phone MCP 服务运行中</string>
+    <string name="mcp_notif_stop_task">停止任务</string>
+    <string name="mcp_notif_stop_server">停止服务</string>
+</resources>
