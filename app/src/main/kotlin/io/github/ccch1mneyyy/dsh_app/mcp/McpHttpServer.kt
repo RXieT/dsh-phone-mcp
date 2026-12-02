@@ -1,5 +1,6 @@
 package io.github.ccch1mneyyy.dsh_app.mcp
 
+import android.content.Context
 import android.util.Log
 import io.github.ccch1mneyyy.dsh_app.phone.Json
 import io.github.ccch1mneyyy.dsh_app.phone.McpServer
@@ -11,6 +12,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
@@ -20,12 +22,15 @@ import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLSocket
 
 /**
- * Pure-JDK HTTP/1.1 server implementing MCP Streamable HTTP (2025-11-25) and MCP OAuth 2.0/2.1
+ * Pure-JDK HTTP/1.1 & HTTPS (TLS) server implementing MCP Streamable HTTP (2025-11-25) and MCP OAuth 2.0/2.1
  * (RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 DCR, optional PKCE S256/plain).
  */
 class McpHttpServer(
+    private val appContext: Context,
     private val control: PhoneControl,
     private val config: McpConfig,
     private val oauth: McpOAuthStore,
@@ -54,21 +59,35 @@ class McpHttpServer(
     fun start() {
         stop()
         val addr = InetAddress.getByName(config.bindAddress)
-        val serverSocket = ServerSocket(config.port, 32, addr)
+        val serverSocket = if (config.tlsEnabled) {
+            McpTlsLoader.createServerSocket(appContext, config, addr, config.port, 32)
+        } else {
+            ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress(addr, config.port), 32)
+            }
+        }
         socket = serverSocket
         running = true
+        val scheme = if (config.tlsEnabled) "https" else "http"
         Thread({
-            while (running) {
+            while (running && !serverSocket.isClosed) {
                 val client = try {
                     serverSocket.accept()
-                } catch (_: Exception) {
-                    break
+                } catch (e: IOException) {
+                    if (!running || serverSocket.isClosed) break
+                    Log.w(TAG, "Accept error ($scheme): ${e.message}")
+                    continue
+                } catch (t: Throwable) {
+                    if (!running || serverSocket.isClosed) break
+                    Log.w(TAG, "Unexpected accept error ($scheme): ${t.message}")
+                    continue
                 }
                 pool.execute { handleClient(client) }
             }
         }, "phone-mcp-accept").apply { isDaemon = true }.start()
         onStateChanged()
-        Log.i(TAG, "Listening on http://${config.bindAddress}:$localPort/mcp")
+        Log.i(TAG, "Listening on $scheme://${config.bindAddress}:$localPort/mcp")
     }
 
     @Synchronized
@@ -88,11 +107,18 @@ class McpHttpServer(
     private fun handleClient(client: Socket) {
         try {
             client.soTimeout = 30_000
+            if (client is SSLSocket) {
+                client.startHandshake()
+            }
             val input = BufferedInputStream(client.getInputStream())
             val output = client.getOutputStream()
             val req = readHttpRequest(input) ?: return
             client.soTimeout = 0
             route(req, output)
+        } catch (e: SSLException) {
+            val detail = (e.message ?: e.javaClass.simpleName).take(120)
+            Log.w(TAG, "TLS handshake failed: $detail")
+            recordLog("TLS", "/handshake", 0, detail)
         } catch (_: HttpTooLargeException) {
             runCatching { writeJson(client.getOutputStream(), 413, "Payload Too Large", """{"error":"Payload too large"}""") }
         } catch (e: HttpBadRequestException) {
@@ -120,6 +146,7 @@ class McpHttpServer(
                 linkedMapOf(
                     "ok" to true,
                     "server" to "phone-mcp",
+                    "tlsEnabled" to config.tlsEnabled,
                     "enabled" to control.isEnabled(),
                     "a11yConnected" to control.a11yEnabledInSettings(),
                     "activeSessions" to sessions.size,

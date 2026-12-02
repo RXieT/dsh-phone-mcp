@@ -31,6 +31,24 @@
     <string name="hint_public_url">e.g. https://mcp.example.com:34417</string>
     <string name="switch_auth">Require Bearer / OAuth 2.1 Auth</string>
     <string name="switch_auto_start">Auto-start on device boot</string>
+    <string name="switch_tls_enable">Enable Native HTTPS (TLS)</string>
+    <string name="label_tls_format">TLS Certificate Format (CA-signed)</string>
+    <string name="tls_format_pem">PEM (fullchain.pem + privkey.pem)</string>
+    <string name="tls_format_pkcs12">PKCS#12 (.p12 / .pfx)</string>
+    <string name="btn_import_pem_cert">Import fullchain.pem</string>
+    <string name="btn_import_pem_key">Import privkey.pem</string>
+    <string name="btn_import_p12">Import .p12 / .pfx</string>
+    <string name="hint_tls_p12_password">PKCS#12 password (optional)</string>
+    <string name="btn_clear_tls_certs">Clear Certificates</string>
+    <string name="tls_files_pem_fmt">PEM storage: fullchain.pem=%1$s · privkey.pem=%2$s</string>
+    <string name="tls_files_p12_fmt">PKCS#12 storage: keystore.p12=%1$s</string>
+    <string name="tls_cert_ready_fmt">TLS Cert READY: %1$s · issuer=%2$s · expires=%3$s · chain=%4$d</string>
+    <string name="tls_cert_error_fmt">TLS Cert NOT READY (%1$s): %2$s</string>
+    <string name="tls_cert_meta_fmt">\nSubject=%1$s · expires=%2$s</string>
+    <string name="tls_cert_self_signed_warn">\nWarning: self-signed cert detected (Gemini App requires a CA-signed cert)</string>
+    <string name="toast_tls_import_ok">Imported %1$s</string>
+    <string name="toast_tls_import_fail">Import %1$s failed: %2$s</string>
+    <string name="toast_tls_cleared">Cleared imported TLS certificates</string>
     <string name="token_fmt">Bearer Token (also OAuth passcode): %1$s</string>
     <string name="btn_save_apply">Save &amp; Apply</string>
     <string name="btn_copy_token">Copy Token</string>

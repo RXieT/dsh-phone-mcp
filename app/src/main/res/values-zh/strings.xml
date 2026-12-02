@@ -31,6 +31,24 @@
     <string name="hint_public_url">例如 https://mcp.example.com:34417</string>
     <string name="switch_auth">启用 Bearer / OAuth 2.1 鉴权</string>
     <string name="switch_auto_start">开机自启动服务</string>
+    <string name="switch_tls_enable">启用原生 HTTPS (TLS)</string>
+    <string name="label_tls_format">TLS 证书格式（需受信任 CA 签发）</string>
+    <string name="tls_format_pem">PEM (fullchain.pem + privkey.pem)</string>
+    <string name="tls_format_pkcs12">PKCS#12 (.p12 / .pfx)</string>
+    <string name="btn_import_pem_cert">导入 fullchain.pem</string>
+    <string name="btn_import_pem_key">导入 privkey.pem</string>
+    <string name="btn_import_p12">导入 .p12 / .pfx</string>
+    <string name="hint_tls_p12_password">PKCS#12 密码（可选）</string>
+    <string name="btn_clear_tls_certs">清除证书</string>
+    <string name="tls_files_pem_fmt">PEM 已存储：fullchain.pem=%1$s · privkey.pem=%2$s</string>
+    <string name="tls_files_p12_fmt">PKCS#12 已存储：keystore.p12=%1$s</string>
+    <string name="tls_cert_ready_fmt">TLS 证书就绪：%1$s · 签发者=%2$s · 到期=%3$s · 证书链=%4$d</string>
+    <string name="tls_cert_error_fmt">TLS 证书未就绪 (%1$s)：%2$s</string>
+    <string name="tls_cert_meta_fmt">\n域名=%1$s · 到期=%2$s</string>
+    <string name="tls_cert_self_signed_warn">\n警告：检测到自签名证书（Gemini App 仅信任受信任 CA 签发的证书）</string>
+    <string name="toast_tls_import_ok">已导入 %1$s</string>
+    <string name="toast_tls_import_fail">导入 %1$s 失败：%2$s</string>
+    <string name="toast_tls_cleared">已清除导入的 TLS 证书</string>
     <string name="token_fmt">Bearer Token（也是 OAuth 授权密码）：%1$s</string>
     <string name="btn_save_apply">保存并应用</string>
     <string name="btn_copy_token">复制 Token</string>

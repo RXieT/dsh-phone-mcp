@@ -42,7 +42,16 @@ Exposes 15 Android device-control tools over standard **MCP Streamable HTTP (`20
    ```
    Then connect to `http://127.0.0.1:8765/mcp`.
 3. **Gemini App (Connected Apps → Custom Apps)**:
-   1. Expose the app's port over HTTPS (e.g. Cloudflare Tunnel / Tailscale Funnel / reverse proxy).
-   2. Optionally set **Public HTTPS Base URL** in the app UI (e.g. `https://your-domain.example:34417`).
-   3. In `gemini.google.com` → **Settings → Connected Apps → Add a custom app**, enter `https://your-domain.example:34417/mcp`.
-   4. In the OAuth authorization popup, enter your Phone MCP **Bearer Token** and submit.
+   - **Option A: Direct Native HTTPS (Import CA Certificate + Port Mapping)**
+     1. Obtain a certificate issued by a trusted public CA (e.g. Let's Encrypt / ZeroSSL) for your mapped domain (Gemini App rejects self-signed certificates).
+     2. In the app UI under **1. MCP Streamable HTTP & OAuth 2.1**:
+        - Choose **PEM** (`fullchain.pem` + `privkey.pem`, supporting both PKCS#8 and PKCS#1) or **PKCS#12** (`.p12` / `.pfx` + optional password) and import the files into app-private storage (`filesDir/tls/`).
+        - Toggle **Enable Native HTTPS (TLS)** ON.
+        - Set **Bind Address** to `0.0.0.0`, **Port** (e.g. `8765`), and **Public HTTPS Base URL** to your external mapped URL (e.g. `https://your-domain.example:34417`).
+        - Tap **Save & Apply** and start/restart the MCP server.
+     3. Forward TCP traffic from your domain/port (`your-domain.example:34417`) directly to the phone's port (`<phone-ip>:8765`) without needing an external TLS-terminating proxy.
+     4. In `gemini.google.com` → **Settings → Connected Apps → Add a custom app**, enter `https://your-domain.example:34417/mcp`.
+     5. In the OAuth authorization popup, enter your Phone MCP **Bearer Token** and approve access.
+   - **Option B: Reverse Proxy / HTTPS Tunnel (Cloudflare Tunnel / Tailscale Funnel / Nginx)**
+     1. Keep **Enable Native HTTPS (TLS)** OFF and expose the app's HTTP port via an external HTTPS terminator.
+     2. Set **Public HTTPS Base URL** to `https://your-domain.example:34417` and connect `https://your-domain.example:34417/mcp` in Gemini App.

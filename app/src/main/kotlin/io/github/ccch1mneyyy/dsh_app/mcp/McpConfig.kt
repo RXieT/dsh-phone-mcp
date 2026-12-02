@@ -10,13 +10,17 @@ data class McpConfig(
     val token: String,
     val autoStart: Boolean,
     val publicBaseUrl: String = "",
+    val tlsEnabled: Boolean = false,
+    val tlsFormat: String = TLS_FORMAT_PEM,
+    val tlsP12Password: String = "",
 ) {
     fun endpointUrl(hostOverride: String? = null): String {
         if (hostOverride == null && publicBaseUrl.isNotBlank()) {
             return "${publicBaseUrl.trimEnd('/')}/mcp"
         }
+        val scheme = if (tlsEnabled) "https" else "http"
         val host = hostOverride ?: if (bindAddress == "0.0.0.0") "127.0.0.1" else bindAddress
-        return "http://$host:$port/mcp"
+        return "$scheme://$host:$port/mcp"
     }
 
     fun resolveBaseUrl(requestHost: String?, forwardedProto: String?, forwardedHost: String?): String {
@@ -25,11 +29,14 @@ data class McpConfig(
             ?: "127.0.0.1:$port"
         val proto = forwardedProto?.substringBefore(',')?.trim()?.lowercase()
             ?.takeIf { it == "http" || it == "https" }
-            ?: if (isLocalHost(host)) "http" else "https"
+            ?: if (tlsEnabled) "https" else if (isLocalHost(host)) "http" else "https"
         return "$proto://$host"
     }
 
     companion object {
+        const val TLS_FORMAT_PEM = "pem"
+        const val TLS_FORMAT_PKCS12 = "pkcs12"
+
         private const val PREFS = "phone_mcp_config"
         private const val K_BIND = "bind_address"
         private const val K_PORT = "port"
@@ -37,6 +44,9 @@ data class McpConfig(
         private const val K_TOKEN = "token"
         private const val K_AUTO_START = "auto_start"
         private const val K_PUBLIC_BASE_URL = "public_base_url"
+        private const val K_TLS_ENABLED = "tls_enabled"
+        private const val K_TLS_FORMAT = "tls_format"
+        private const val K_TLS_P12_PASSWORD = "tls_p12_password"
 
         private val random = SecureRandom()
 
@@ -71,6 +81,9 @@ data class McpConfig(
             return false
         }
 
+        private fun normalizeTlsFormat(raw: String?): String =
+            if (raw == TLS_FORMAT_PKCS12) TLS_FORMAT_PKCS12 else TLS_FORMAT_PEM
+
         fun load(context: Context): McpConfig {
             val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             var token = prefs.getString(K_TOKEN, null)?.takeIf { it.isNotBlank() }
@@ -83,7 +96,10 @@ data class McpConfig(
             val auth = prefs.getBoolean(K_AUTH, true)
             val autoStart = prefs.getBoolean(K_AUTO_START, false)
             val publicBaseUrl = normalizePublicBaseUrl(prefs.getString(K_PUBLIC_BASE_URL, ""))
-            return McpConfig(bind, port, auth, token, autoStart, publicBaseUrl)
+            val tlsEnabled = prefs.getBoolean(K_TLS_ENABLED, false)
+            val tlsFormat = normalizeTlsFormat(prefs.getString(K_TLS_FORMAT, TLS_FORMAT_PEM))
+            val tlsP12Password = prefs.getString(K_TLS_P12_PASSWORD, "") ?: ""
+            return McpConfig(bind, port, auth, token, autoStart, publicBaseUrl, tlsEnabled, tlsFormat, tlsP12Password)
         }
 
         fun save(context: Context, config: McpConfig): McpConfig {
@@ -92,6 +108,7 @@ data class McpConfig(
                 port = config.port.coerceIn(1024, 65535),
                 token = config.token.trim().ifEmpty { generateToken() },
                 publicBaseUrl = normalizePublicBaseUrl(config.publicBaseUrl),
+                tlsFormat = normalizeTlsFormat(config.tlsFormat),
             )
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(K_BIND, clean.bindAddress)
@@ -100,6 +117,9 @@ data class McpConfig(
                 .putString(K_TOKEN, clean.token)
                 .putBoolean(K_AUTO_START, clean.autoStart)
                 .putString(K_PUBLIC_BASE_URL, clean.publicBaseUrl)
+                .putBoolean(K_TLS_ENABLED, clean.tlsEnabled)
+                .putString(K_TLS_FORMAT, clean.tlsFormat)
+                .putString(K_TLS_P12_PASSWORD, clean.tlsP12Password)
                 .apply()
             return clean
         }

@@ -15,6 +15,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -23,6 +24,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -35,6 +37,7 @@ import io.github.ccch1mneyyy.dsh_app.mcp.McpConfig
 import io.github.ccch1mneyyy.dsh_app.mcp.McpForegroundService
 import io.github.ccch1mneyyy.dsh_app.mcp.McpHttpServer
 import io.github.ccch1mneyyy.dsh_app.mcp.McpOAuthStore
+import io.github.ccch1mneyyy.dsh_app.mcp.McpTlsLoader
 import io.github.ccch1mneyyy.dsh_app.phone.ConfirmMode
 import io.github.ccch1mneyyy.dsh_app.phone.PhoneControl
 import io.github.ccch1mneyyy.dsh_app.phone.a11y.MlKitLocalOcr
@@ -73,7 +76,24 @@ class MainActivity : AppCompatActivity() {
     private lateinit var publicUrlEdit: EditText
     private lateinit var authSwitch: MaterialSwitch
     private lateinit var autoStartSwitch: MaterialSwitch
+    private lateinit var tlsSwitch: MaterialSwitch
+    private lateinit var tlsPemRadio: RadioButton
+    private lateinit var tlsP12Radio: RadioButton
+    private lateinit var tlsPemRow: LinearLayout
+    private lateinit var tlsP12Container: LinearLayout
+    private lateinit var tlsP12PasswordEdit: EditText
+    private lateinit var tlsCertStatusText: TextView
     private lateinit var tokenText: TextView
+
+    private val pickPemCertLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importTlsUri(uri) { McpTlsLoader.importPemCert(this, it) }
+    }
+    private val pickPemKeyLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importTlsUri(uri) { McpTlsLoader.importPemKey(this, it) }
+    }
+    private val pickPkcs12Launcher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importTlsUri(uri) { McpTlsLoader.importPkcs12(this, it) }
+    }
 
     // Phone control & permissions views
     private lateinit var masterSwitch: MaterialSwitch
@@ -141,6 +161,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         control.prompts.attachActivity(this, this)
         renderMcpStatus()
+        refreshTlsCertPreview()
         renderOverlayControls()
         renderPolicyControls()
         control.status { res -> res.getOrNull()?.let { runOnUiThread { renderStatus(it) } } }
@@ -264,6 +285,45 @@ class MainActivity : AppCompatActivity() {
 
         autoStartSwitch = MaterialSwitch(this).apply { text = getString(R.string.switch_auto_start) }
         mcpCard.addView(autoStartSwitch)
+
+        tlsSwitch = MaterialSwitch(this).apply { text = getString(R.string.switch_tls_enable) }
+        mcpCard.addView(tlsSwitch)
+
+        mcpCard.addView(label(getString(R.string.label_tls_format)))
+        val tlsFormatGroup = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        tlsPemRadio = RadioButton(this).apply { id = 1101; text = getString(R.string.tls_format_pem); textSize = 12f }
+        tlsP12Radio = RadioButton(this).apply { id = 1102; text = getString(R.string.tls_format_pkcs12); textSize = 12f }
+        tlsFormatGroup.addView(tlsPemRadio)
+        tlsFormatGroup.addView(tlsP12Radio)
+        tlsFormatGroup.setOnCheckedChangeListener { _, _ ->
+            updateTlsFormatVisibility()
+            if (!suppressUiEvents) refreshTlsCertPreview()
+        }
+        mcpCard.addView(tlsFormatGroup)
+
+        tlsPemRow = rowOf(
+            btn(getString(R.string.btn_import_pem_cert)) { pickPemCertLauncher.launch(arrayOf("*/*")) },
+            btn(getString(R.string.btn_import_pem_key)) { pickPemKeyLauncher.launch(arrayOf("*/*")) },
+        )
+        mcpCard.addView(tlsPemRow)
+
+        tlsP12Container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        tlsP12PasswordEdit = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = getString(R.string.hint_tls_p12_password)
+        }
+        tlsP12Container.addView(tlsP12PasswordEdit)
+        tlsP12Container.addView(btn(getString(R.string.btn_import_p12)) { pickPkcs12Launcher.launch(arrayOf("*/*")) })
+        mcpCard.addView(tlsP12Container)
+
+        tlsCertStatusText = addInfoText(mcpCard, "-")
+        mcpCard.addView(btn(getString(R.string.btn_clear_tls_certs)) {
+            McpTlsLoader.clearAll(this)
+            refreshTlsCertPreview()
+            toast(getString(R.string.toast_tls_cleared))
+        })
 
         tokenText = addInfoText(mcpCard, "-")
         mcpCard.addView(rowOf(
@@ -605,19 +665,31 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadConfigIntoInputs() {
         val cfg = McpConfig.load(this)
-        bindLocalRadio.isChecked = cfg.bindAddress == "127.0.0.1"
-        bindAllRadio.isChecked = cfg.bindAddress == "0.0.0.0"
-        portEdit.setText(cfg.port.toString())
-        publicUrlEdit.setText(cfg.publicBaseUrl)
-        authSwitch.isChecked = cfg.authEnabled
-        autoStartSwitch.isChecked = cfg.autoStart
+        suppressUiEvents = true
+        try {
+            bindLocalRadio.isChecked = cfg.bindAddress == "127.0.0.1"
+            bindAllRadio.isChecked = cfg.bindAddress == "0.0.0.0"
+            portEdit.setText(cfg.port.toString())
+            publicUrlEdit.setText(cfg.publicBaseUrl)
+            authSwitch.isChecked = cfg.authEnabled
+            autoStartSwitch.isChecked = cfg.autoStart
+            tlsSwitch.isChecked = cfg.tlsEnabled
+            tlsPemRadio.isChecked = cfg.tlsFormat != McpConfig.TLS_FORMAT_PKCS12
+            tlsP12Radio.isChecked = cfg.tlsFormat == McpConfig.TLS_FORMAT_PKCS12
+            tlsP12PasswordEdit.setText(cfg.tlsP12Password)
+            updateTlsFormatVisibility()
+        } finally {
+            suppressUiEvents = false
+        }
         tokenText.text = getString(R.string.token_fmt, cfg.token)
+        refreshTlsCertPreview()
     }
 
     private fun saveMcpInputs(restartIfRunning: Boolean) {
         val prev = McpConfig.load(this)
         val bind = if (bindAllRadio.isChecked) "0.0.0.0" else "127.0.0.1"
         val port = portEdit.text.toString().trim().toIntOrNull()?.coerceIn(1024, 65535) ?: prev.port
+        val tlsFormat = if (tlsP12Radio.isChecked) McpConfig.TLS_FORMAT_PKCS12 else McpConfig.TLS_FORMAT_PEM
         val updated = McpConfig.save(
             this,
             prev.copy(
@@ -626,6 +698,9 @@ class MainActivity : AppCompatActivity() {
                 authEnabled = authSwitch.isChecked,
                 autoStart = autoStartSwitch.isChecked,
                 publicBaseUrl = publicUrlEdit.text.toString(),
+                tlsEnabled = tlsSwitch.isChecked,
+                tlsFormat = tlsFormat,
+                tlsP12Password = tlsP12PasswordEdit.text.toString(),
             ),
         )
         portEdit.setText(updated.port.toString())
@@ -634,6 +709,66 @@ class MainActivity : AppCompatActivity() {
             McpForegroundService.start(this)
         }
         renderMcpStatus()
+        refreshTlsCertPreview()
+    }
+
+    private fun updateTlsFormatVisibility() {
+        val isP12 = tlsP12Radio.isChecked
+        tlsPemRow.visibility = if (isP12) View.GONE else View.VISIBLE
+        tlsP12Container.visibility = if (isP12) View.VISIBLE else View.GONE
+    }
+
+    private fun importTlsUri(uri: Uri, importer: (Uri) -> McpTlsLoader.ImportResult) {
+        worker.execute {
+            val res = importer(uri)
+            runOnUiThread {
+                if (res.ok) {
+                    toast(getString(R.string.toast_tls_import_ok, res.fileName))
+                } else {
+                    toast(getString(R.string.toast_tls_import_fail, res.fileName, res.error ?: "-"))
+                }
+                refreshTlsCertPreview()
+            }
+        }
+    }
+
+    private fun refreshTlsCertPreview() {
+        val format = if (tlsP12Radio.isChecked) McpConfig.TLS_FORMAT_PKCS12 else McpConfig.TLS_FORMAT_PEM
+        val password = tlsP12PasswordEdit.text.toString()
+        val previewCfg = McpConfig.load(this).copy(tlsFormat = format, tlsP12Password = password)
+        worker.execute {
+            val filesLine = if (format == McpConfig.TLS_FORMAT_PKCS12) {
+                getString(R.string.tls_files_p12_fmt, McpTlsLoader.hasPkcs12(this).toString())
+            } else {
+                getString(
+                    R.string.tls_files_pem_fmt,
+                    McpTlsLoader.hasPemCert(this).toString(),
+                    McpTlsLoader.hasPemKey(this).toString(),
+                )
+            }
+            val info = McpTlsLoader.inspect(this, previewCfg)
+            val domains = (listOfNotNull(info.subjectCn) + info.sans).distinct().joinToString(", ").ifEmpty { "-" }
+            val expires = if (info.notAfterMs > 0L) {
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(info.notAfterMs))
+            } else "-"
+            val statusLine = if (info.valid) {
+                getString(R.string.tls_cert_ready_fmt, domains, info.issuerCn ?: "-", expires, info.chainLength)
+            } else {
+                val baseErr = getString(R.string.tls_cert_error_fmt, info.format.uppercase(Locale.US), info.error ?: "-")
+                if (info.subjectCn != null || info.sans.isNotEmpty()) {
+                    baseErr + getString(R.string.tls_cert_meta_fmt, domains, expires)
+                } else {
+                    baseErr
+                }
+            }
+            val warnLine = if (info.selfSigned) getString(R.string.tls_cert_self_signed_warn) else ""
+            val combined = "$filesLine\n$statusLine$warnLine"
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    tlsCertStatusText.text = combined
+                }
+            }
+        }
     }
 
     private fun currentDisplayEndpoint(): String {

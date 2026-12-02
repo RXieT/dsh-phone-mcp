@@ -11,5 +11,6 @@
 
 # Bouncy Castle & Conscrypt / libadb-android reflective lookups.
 -dontwarn org.bouncycastle.**
+-keep class org.bouncycastle.openssl.** { *; }
 -keep class org.conscrypt.** { *; }
 -keep class io.github.muntashirakon.adb.** { *; }

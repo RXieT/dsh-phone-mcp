@@ -52,7 +52,7 @@ class McpForegroundService : Service() {
         server?.stop()
         server = null
         try {
-            val s = McpHttpServer(control, cfg, oauth) { notifyStateListeners() }
+            val s = McpHttpServer(applicationContext, control, cfg, oauth) { notifyStateListeners() }
             s.start()
             server = s
             control.setServerRunning(true)
